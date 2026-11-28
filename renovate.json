@@ -28,11 +28,10 @@
     },
     {
       "customType": "regex",
-      "description": "NAS containers (Backrest + restic maintenance), ansible/group_vars/all/backups.yml",
+      "description": "NAS container (Backrest), ansible/group_vars/all/backups.yml",
       "managerFilePatterns": ["/^ansible/group_vars/all/backups\\.yml$/"],
       "matchStrings": [
-        "nas_backrest_image: (?<depName>\\S+)\\nnas_backrest_tag: (?<currentValue>\\S+)",
-        "nas_restic_image: (?<depName>\\S+)\\nnas_restic_tag: \"(?<currentValue>[^\"]+)\""
+        "nas_backrest_image: (?<depName>\\S+)\\nnas_backrest_tag: (?<currentValue>\\S+)"
       ],
       "datasourceTemplate": "docker"
     }

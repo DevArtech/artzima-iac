@@ -24,23 +24,34 @@ nas_backup_alert_url: >-
   {{ '' if (alert_webhook_url | trim) == '' else
      'http://' ~ k8s_api_vip ~ ':' ~ nas_backup_alert_relay_port ~ (alert_webhook_url | trim | urlsplit('path')) }}
 # Backrest hook bodies in HQ's {source, name, severity, status, key, summary, labels} format
-# (Go templates, Backrest's HookVars: not Jinja, hence !unsafe). One key per plan (or per repo
-# operation), so the success of the next run resolves the alert in HQ; HQ tells a resolve only
-# if it told the failure, so successes cost nothing.
+# (Go templates, Backrest's HookVars: not Jinja, hence !unsafe). The key is Backrest's TASK name
+# (`backup for plan "media-daily"`, `forget for plan "media-daily" in repo "b2-nas"`,
+# `prune repo "b2-nas"`, `check for repo "b2-nas"`), so each kind of operation fires and
+# resolves on its own: the next success of the SAME task resolves it. Backrest 1.14 reports
+# prune/check under one fake plan (_system_) and setup-phase failures as the generic "error"
+# event, so neither the plan id nor the event name tells them apart. HQ tells a resolve only if
+# it told the failure, so successes cost nothing.
 nas_backup_alert_template_firing: !unsafe >-
   {"source":"backrest","severity":"warning","status":"firing",
-  "name":"NAS backup {{ .EventName .Event }}: {{ if .Plan }}{{ .Plan.Id }}{{ else }}{{ .Repo.Id }}{{ end }}",
-  "key":"{{ if .Plan }}plan:{{ .Plan.Id }}{{ else }}repo:{{ .Repo.Id }}:{{ .EventName .Event }}{{ end }}",
-  "labels":{"instance":"artnas","task":{{ .JsonMarshal .Task }}},
+  "name":{{ .JsonMarshal (printf "NAS backup %s: %s" (.EventName .Event) .Task) }},
+  "key":{{ .JsonMarshal (printf "backrest:%s" .Task) }},
+  "labels":{"instance":"artnas","plan":{{ .JsonMarshal .Plan.Id }},"task":{{ .JsonMarshal .Task }}},
   "summary":{{ .JsonMarshal .Error }}}
 nas_backup_alert_template_resolved: !unsafe >-
   {"source":"backrest","severity":"info","status":"resolved",
-  "name":"NAS backup ok: {{ if .Plan }}{{ .Plan.Id }}{{ else }}{{ .Repo.Id }}{{ end }}",
-  "key":"{{ if .Plan }}plan:{{ .Plan.Id }}{{ else }}repo:{{ .Repo.Id }}:check error{{ end }}"}
+  "name":{{ .JsonMarshal (printf "NAS backup ok: %s" .Task) }},
+  "key":{{ .JsonMarshal (printf "backrest:%s" .Task) }}}
 # Test the whole path (docs/backups.md "Alerts"): true adds plan "alert-test" (never scheduled,
 # its path doesn't exist); "Backup now" on it in the Backrest UI fails and alerts HQ. Run
-# `make nas-backup` again without it to remove the plan. restic-maint: /maint/maint.sh --test.
+# `make nas-backup` again without it to remove the plan.
 nas_backup_alert_test: false
+
+# true  = restart Backrest when the repo's config changed (it reads config.json only at start;
+#         a running backup is interrupted, restic resumes from the uploaded data next run)
+# false = write the new config.json but leave the running Backrest alone (e.g. during a long
+#         first upload): it takes effect at the next restart, or right away if the same config
+#         is applied in the UI/API (docs/backups.md "Backrest on the NAS").
+nas_backup_restart: true
 
 # OpenTofu state, off the workstation: `make tofu-state-backup` (after every tofu apply) copies the
 # ENCRYPTED state files here over SSH as the NAS login user; plan lab-state-daily sends them to B2.

@@ -158,16 +158,16 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 | `/tofu/ESO_CLIENT_ID`, `ESO_CLIENT_SECRET` | universal-auth credentials of `artzima-eso` (scoped runtime read role) | `make bootstrap` (ids-apply) | `make eso-bootstrap` → `external-secrets/infisical-universal-auth` |
 | `/k8s/cloudflared/TUNNEL_TOKEN` | tunnel connector token | `make bootstrap` (cf-apply) | ESO → `cloudflared/tunnel-token` |
 | `/k8s/backup/PG_B2_*`, `/k8s/backup/RESTIC_B2_*`, `/ansible/PBS_B2_*`, `/ansible/NAS_B2_*` | per-bucket **backup** keys: list/read/write, **no `deleteFiles`** | `make bootstrap` (b2-apply) | CNPG `ObjectStore b2` (Secret `b2-pg`), VolSync movers (`<pvc>-restic`), `pbs_offsite`, Backrest |
-| `/k8s/backup/PG_B2_MAINT_*`, `RESTIC_B2_MAINT_*`, `/ansible/NAS_B2_MAINT_*` | per-bucket **maintenance** keys (same capabilities), used only for retention | `make bootstrap` (b2-apply) | `<cluster>-retention` CronJobs (`b2-pg-maint`), `backup/restic-maintenance` + restore test (`restic-maint`), the NAS `restic-maint` container |
+| `/k8s/backup/PG_B2_MAINT_*`, `RESTIC_B2_MAINT_*`, `/ansible/NAS_B2_MAINT_*` | per-bucket **maintenance** keys (same capabilities), used only for retention | `make bootstrap` (b2-apply) | `<cluster>-retention` CronJobs (`b2-pg-maint`), `backup/restic-maintenance` + restore test (`restic-maint`). `NAS_B2_MAINT_*`: not deployed (since 2026-11-28 Backrest's retention uses `NAS_B2_*`); kept for manual sessions |
 | `/tofu/PROXMOX_API_TOKEN`, `/k8s/monitoring/PVE_EXPORTER_TOKEN` | PVE API tokens | `make up` (proxmox-api) | `tofu/` proxmox provider; ESO → `monitoring/pve-exporter` |
 | `/ansible/PBS_FINGERPRINT` | PBS certificate fingerprint | `make up` (pbs role) | `storage` role |
 | `/tofu/TOFU_STATE_PASSPHRASE` | base64:32. **Losing it = losing the state** (emergency kit) | gen | state + plan encryption of every root |
 | `/ansible/NUT_UPSMON_PRIMARY_PASSWORD`, `NUT_UPSMON_SECONDARY_PASSWORD` | hex:24 | gen | `nut` role |
 | `/ansible/PBS_PVE_USER_PASSWORD` | hex:32 | gen | `pbs` role (`pve@pbs`), `storage` role |
-| `/ansible/NAS_RESTIC_PASSWORD` | base64:48: the NAS restic repo. **Keep a copy outside the lab** | gen | Backrest + `restic-maint` on the NAS |
+| `/ansible/NAS_RESTIC_PASSWORD` | base64:48: the NAS restic repo. **Keep a copy outside the lab** | gen | Backrest on the NAS |
 | `/ansible/NAS_BACKREST_USER`, `NAS_BACKREST_PASSWORD_BCRYPT` | `admin`; base64(bcrypt) of `/operator/BACKREST_PASSWORD` | gen | Backrest `auth` |
 | `/ansible/NAS_BACKUP_HEALTHCHECKS_URL` | optional dead-man switch `https://hc-ping.com/<ping-key>`; **empty** = off | gen (empty), you | Backrest plan hooks |
-| `/k8s/alerts/WEBHOOK_URL` | THE alert endpoint (https; Headquarters later); **empty** = alerts are not sent yet | gen (empty), you | ESO → `monitoring/alert-webhook` (Alertmanager); Ansible derives the NAS's URL from its path (same token, host = `nas-alert-relay` on the k8s API VIP) for Backrest hooks (`generic+http://…`) and `restic-maint` |
+| `/k8s/alerts/WEBHOOK_URL` | THE alert endpoint (https; Headquarters later); **empty** = alerts are not sent yet | gen (empty), you | ESO → `monitoring/alert-webhook` (Alertmanager); Ansible derives the NAS's URL from its path (same token, host = `nas-alert-relay` on the k8s API VIP) for Backrest hooks (`generic+http://…`) |
 | `/operator/VAULTWARDEN_ADMIN_PASSWORD`, `/operator/BACKREST_PASSWORD` | logins for **you** (password manager) | gen | nothing (their hashes are) |
 | `/operator/JELLYFIN_ADMIN_USER`, `JELLYFIN_ADMIN_PASSWORD` | `devartech`, base64:24: Jellyfin's admin login for **you** | gen | `make jellyfin` (first-run wizard, then its API session) |
 | `/k8s/vaultwarden/ADMIN_TOKEN` | Argon2id PHC hash (m=65540, t=3, p=4) of `/operator/VAULTWARDEN_ADMIN_PASSWORD` | gen | ESO → `vaultwarden/vaultwarden` |

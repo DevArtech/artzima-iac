@@ -1021,7 +1021,8 @@ personal shares are outside the lab: the repo never writes to them, and Backrest
 2. **Infisical:** `make bootstrap` generates `/ansible/NAS_RESTIC_PASSWORD` (keep an offline
    copy!), `NAS_BACKREST_USER`, `NAS_BACKREST_PASSWORD_BCRYPT` (from `/operator/BACKREST_PASSWORD`,
    your UI login), `NAS_BACKUP_HEALTHCHECKS_URL` (empty), and its `b2-apply` step writes
-   `NAS_B2_*` (backup key) and `NAS_B2_MAINT_*` (maintenance key). Alerts use `/k8s/alerts/WEBHOOK_URL`.
+   `NAS_B2_*` (backup key, which Backrest also uses for its retention) and `NAS_B2_MAINT_*`
+   (maintenance key, not deployed to the NAS). Alerts use `/k8s/alerts/WEBHOOK_URL`.
 3. **List the personal shares** in `nas_personal_shares` (`backups.yml`), after `ls -la /volume1` on
    the NAS.
 4. **Deploy:** `make nas-backup` (part of `make up`; asks `yes`, then the sudo password). If Ansible

@@ -114,9 +114,6 @@ nas_backup_excludes:
 nas_backrest_subdir: backrest # -> /volume1/Artzima/backrest
 nas_backrest_image: ghcr.io/garethgeorge/backrest
 nas_backrest_tag: v1.14.1
-# restic for the maintenance container (forget/prune with the maintenance key)
-nas_restic_image: docker.io/restic/restic
-nas_restic_tag: "0.20.0"
 # Web UI: published on the NAS LAN address only (reachable on the LAN and over the
 # Tailscale subnet routers; never port-forwarded). Login: Infisical /ansible/NAS_BACKREST_*.
 nas_backrest_port: 9898
@@ -128,7 +125,12 @@ nas_backup_media_weekly_cron: "0 3 * * 0"
 nas_backup_personal_cron: "30 0 * * *"
 nas_backup_check_cron: "0 5 1 * *" # monthly `restic check --read-data-subset=5%`
 nas_backup_check_percent: 5
-nas_backup_prune_cron: "0 6 * * 6" # forget + prune (maintenance container, UTC)
+# Retention: Backrest itself (decision 2026-11-28, docs/decisions.md). After each successful
+# backup it forgets that plan's snapshots beyond the keep_* counts (per plan); prune then
+# removes unreferenced data on its own schedule. Backrest runs one operation per repo at a
+# time, so retention can't collide with a running backup.
+nas_backup_prune_cron: "0 6 * * 6" # weekly `restic prune` (Sat 06:00 NAS local time)
+nas_backup_prune_max_unused_percent: 10 # prune leaves up to 10% unused space (fewer rewrites)
 nas_backup_keep_daily: 7
 nas_backup_keep_weekly: 4
 nas_backup_keep_monthly: 12

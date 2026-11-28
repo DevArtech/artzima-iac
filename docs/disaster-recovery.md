@@ -331,7 +331,7 @@ installed. New router or subnet: `ansible/group_vars/all/network.yml` too.
 1. In `ansible/group_vars/all/backups.yml`:
    ```yaml
    backup_volsync_paused: true     # no backups of empty, rebuilt volumes; retention suspended too
-   nas_backup_paused: true         # Backrest + the NAS maintenance container: no schedules
+   nas_backup_paused: true         # Backrest: no backup schedules, keep-all retention, no prune
    ```
 2. In **each** `k8s/apps/<app>/database.yaml` with a barman plugin (today `vaultwarden`, `paperless`):
    replace `bootstrap.initdb` with a recovery, and archive from now on under a **new**
@@ -592,8 +592,9 @@ make verify
 - [ ] **Public routes:** `https://<app>.<domain>` loads for every `/apps.yaml` entry; `https://vault.<domain>/admin` → 403.
 - [ ] **Tailnet:** `http://paperless`, `http://vault-admin/admin`, the Backrest UI reachable; subnet routes approved.
 - [ ] **NAS alerts reach HQ:** `monitoring/nas-alert-relay` Running (Flux brings it back; the NAS posts to it
-      at the k8s API VIP, so nothing on the NAS changes). Test: `sudo docker exec backrest-maint /maint/maint.sh --test`
-      on the NAS → HQ shows a firing and a resolved *NAS backup retention* alert ([backups](backups.md#alerts-failures-and-missed-runs)).
+      at the k8s API VIP, so nothing on the NAS changes). Test: the `alert-test` plan
+      (`make nas-backup ANSIBLE_ARGS="-e nas_backup_alert_test=true"`, *Backup now*) → HQ shows a
+      *NAS backup snapshot error* alert ([backups](backups.md#alerts-failures-and-missed-runs)).
       While the lab is down, Backrest's failure alerts are lost (healthchecks.io still sees missed runs).
 
 ### F3. Self-checks once, by hand

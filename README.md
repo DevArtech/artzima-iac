@@ -448,7 +448,7 @@ itself always runs untagged; install on a native/untagged port.
 | Infisical Python SDK | infisicalsdk 1.4.1 (tools venv; used by `infisical.vault` and `scripts/infisical_exec.py`) |
 | Workstation tools (looked up 2026-11-23) | kubectl v1.37.2, uv 0.13.9, ansible-core 2.22.0, ansible-lint 26.11.0, yamllint 1.38.0, PyYAML 6.0.4, netaddr 1.3.0, jmespath 1.1.0, argon2-cffi 25.1.0, bcrypt 5.0.0 (`scripts/install-tools.sh`, Renovate-annotated) |
 | Derived credentials (`tofu/bootstrap`) | tailscale/tailscale provider = 0.30.0, infisical/infisical = 0.20.18 |
-| Maintenance + self-checks + alerts (looked up 2026-11-23) | `restic/restic:0.20.0` (retention, restore tests; also on the NAS), `alpine/k8s:1.37.2` (Postgres restore test), `ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0` (barman-cloud-backup-delete), `druggeri/nut_exporter:3.3.0`, pve-exporter 3.12.0 (verified) |
+| Maintenance + self-checks + alerts (looked up 2026-11-23) | `restic/restic:0.20.0` (retention, restore tests), `alpine/k8s:1.37.2` (Postgres restore test), `ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0` (barman-cloud-backup-delete), `druggeri/nut_exporter:3.3.0`, pve-exporter 3.12.0 (verified) |
 | Debian LXC template | debian-13-standard 13.6-1 |
 | Ansible collections | community.proxmox 2.1.0, community.general 14.0.1, ansible.posix 2.2.2, ansible.utils 6.1.1, infisical.vault 1.2.3, community.crypto 3.6.0 |
 | Paperless (looked up 2026-11-23) | `ghcr.io/paperless-ngx/paperless-ngx:3.5.1`, `apache/tika:3.3.1.0`, `gotenberg/gotenberg:8.38.1` (both as upstream's compose), Valkey 9.2.0 (image `docker.io/valkey/valkey`, tag `9.2.0-alpine3.24`), exporter `registry.k8s.io/kubectl:v1.36.6` |

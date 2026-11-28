@@ -32,14 +32,3 @@ services:
       # never 0.0.0.0, never port-forwarded.
       - "{{ artnas_ip }}:{{ nas_backrest_port }}:9898"
 
-  # Retention (forget + prune) with the MAINTENANCE key, weekly from crond; Backrest
-  # above only has the backup key and keeps every snapshot (docs/backups.md "Immutability").
-  restic-maint:
-    image: {{ nas_restic_image }}:{{ nas_restic_tag }}
-    container_name: {{ nas_backup_project }}-maint
-    restart: unless-stopped
-    entrypoint: ["/bin/sh", "-c", "mkdir -p /etc/crontabs && cp /maint/crontab /etc/crontabs/root && exec crond -f -l 6"]
-    env_file: {{ nas_backup_root }}/maint/maint.env
-    volumes:
-      - {{ nas_backup_root }}/maint:/maint:ro
-      - {{ nas_backup_root }}/cache:/cache

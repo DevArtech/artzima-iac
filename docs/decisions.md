@@ -874,6 +874,38 @@ Details, schedules and restore runbooks: [backups](backups.md).
   - **The migration is manual and verified first:** upload to completion, `restic check`, test
     restores, and only then retire the UGOS job and delete its B2 data. The temporary double
     storage cost is accepted. `existing` (the UGOS job) and `off` stay as options.
+  - **NAS retention in Backrest (2026-11-28; until then a separate `backrest-maint` container).**
+    Backrest now forgets per plan (7 daily, 4 weekly, 12 monthly) after each successful backup and
+    prunes weekly (Sat 06:00 NAS time), using the same B2 key as its backups.
+    - **Why:** the container's weekly `restic forget --prune` failed on its first run
+      ("repository is already locked by … backrest-artnas"): restic waits 0 s for a lock, and the
+      multi-day first upload held it. Two schedulers on one repo always race like this. Backrest
+      runs one operation per repo at a time, so its own prune queues behind a backup.
+    - **The key question, checked before the change:** the old design said "a compromised Backrest
+      can't delete". On B2 that was never what the key split did. The `artzima-nas-backup` and
+      `artzima-nas-maint` keys have the **same** capabilities (checked live with
+      `b2_authorize_account`: listBuckets, listAllBucketNames, readBuckets, listFiles, readFiles,
+      writeFiles). Neither has `deleteFiles`, `bypassGovernance` or `writeFileRetentions`, so
+      neither can remove a file version or shorten a lock. Both can **hide** files (restic's
+      deletes), so the backup key, too, could always make snapshots disappear from restic's view.
+      Bucket `artzima-nas` has Object Lock, governance mode, 30 days (also checked live).
+    - **What that means for a compromised NAS (unchanged by this decision):** with the NAS key and
+      the restic password, an attacker can forget every snapshot and hide every file. Nothing is
+      destroyed at once: versions younger than 30 days stay until their lock ends, and the lifecycle
+      rule purges a hidden version only `b2_days_hidden_to_deleted` (7) days after the hide (never
+      during its lock). So the guaranteed window to notice and roll back (restore hidden versions,
+      `restic check`) is **7 days**, or the rest of the lock for recent data. Moving retention into
+      Backrest changes who *usually* hides (Backrest instead of a container next to it, on the
+      same NAS, with the same password and an equivalent key), not what an attacker can do.
+    - **What it costs:** the separation of duties is gone in name too. A forget/prune bug in
+      Backrest now runs with the key it already had. The maintenance key is no longer on the NAS
+      (one secret fewer there). It stays in Infisical and B2, so `tofu/backblaze` and its tests are
+      unchanged.
+    - **Rejected:** `--retry-lock` on the container (the first upload holds the lock for days, and
+      it would still race normal backups); making the keys really differ (B2 has no capability
+      that allows "hide" but not "upload", so a backup key can't be made weaker than this).
+      Stronger protection would mean a longer Object Lock or a longer `b2_days_hidden_to_deleted`
+      (more storage cost), or a second copy elsewhere. Those are options for later, not part of this change.
 
 ## Disaster recovery (total loss)
 

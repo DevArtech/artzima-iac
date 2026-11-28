@@ -34,20 +34,28 @@
 # ------------------------------------------------------------------ Backrest config
 - name: Build the Backrest configuration
   ansible.builtin.set_fact:
-    # Backrest only ADDS snapshots (its key is the backup key): keep all here. Retention
-    # (forget + prune) runs in the separate maintenance container with the maintenance key.
-    nas_backup_retention:
-      policyKeepAll: true
-    # Failures/errors of any operation -> HQ through the cluster's nas-alert-relay (nas_backup_alert_url,
-    # defaults/main.yml) as a Shoutrrr generic webhook in HQ's JSON format; the next success
-    # of the same plan (or check) resolves it. Nothing if WEBHOOK_URL is empty.
+    # Retention runs IN Backrest (decision 2026-11-28, docs/decisions.md): after each successful
+    # backup, `restic forget` keeps nas_backup_keep_* of THAT plan's snapshots (tag plan:<id>);
+    # the repo's prune schedule then removes unreferenced data. On B2 a delete is a hide, and the
+    # bucket is Object-Locked (docs/backups.md "Immutability"). Paused (disaster recovery): keep
+    # everything and don't prune, so nothing can push the last good snapshots out.
+    nas_backup_retention: >-
+      {{ {'policyKeepAll': true} if nas_backup_paused | bool else
+         {'policyTimeBucketed': {'daily': nas_backup_keep_daily | int,
+                                 'weekly': nas_backup_keep_weekly | int,
+                                 'monthly': nas_backup_keep_monthly | int}} }}
+    # Failures/errors of any operation (backup, forget, prune, check) -> HQ through the cluster's
+    # nas-alert-relay (nas_backup_alert_url, defaults/main.yml) as a Shoutrrr generic webhook in
+    # HQ's JSON format, keyed by task; the next success of the same task resolves it. Nothing if
+    # WEBHOOK_URL is empty.
     nas_backup_alert_hooks: >-
       {{ [] if nas_backup_alert_url == '' else [
            {'conditions': ['CONDITION_SNAPSHOT_ERROR', 'CONDITION_SNAPSHOT_WARNING', 'CONDITION_CHECK_ERROR',
                            'CONDITION_PRUNE_ERROR', 'CONDITION_FORGET_ERROR', 'CONDITION_ANY_ERROR'],
             'onError': 'ON_ERROR_IGNORE',
             'actionShoutrrr': {'shoutrrrUrl': 'generic+' ~ nas_backup_alert_url, 'template': nas_backup_alert_template_firing}},
-           {'conditions': ['CONDITION_SNAPSHOT_SUCCESS', 'CONDITION_CHECK_SUCCESS'],
+           {'conditions': ['CONDITION_SNAPSHOT_SUCCESS', 'CONDITION_CHECK_SUCCESS',
+                           'CONDITION_PRUNE_SUCCESS', 'CONDITION_FORGET_SUCCESS'],
             'onError': 'ON_ERROR_IGNORE',
             'actionShoutrrr': {'shoutrrrUrl': 'generic+' ~ nas_backup_alert_url, 'template': nas_backup_alert_template_resolved}}] }}
     # Plan alert-test (only with nas_backup_alert_test, defaults/main.yml): never scheduled, its
@@ -112,9 +120,11 @@
           commandPrefix:
             ioNice: IO_BEST_EFFORT_LOW
             cpuNice: CPU_LOW
+          # Weekly prune (NAS local time, like every Backrest schedule: Backrest 1.14 reads cron
+          # in its own timezone). Queued behind a running backup, never alongside it.
           prunePolicy:
-            schedule:
-              disabled: true # the maintenance container prunes (maintenance key)
+            schedule: "{{ {'disabled': true} if nas_backup_paused | bool else {'cron': nas_backup_prune_cron, 'clock': 'CLOCK_LOCAL'} }}"
+            maxUnusedPercent: "{{ nas_backup_prune_max_unused_percent | float }}"
           checkPolicy:
             schedule:
               cron: "{{ nas_backup_check_cron }}"
@@ -141,7 +151,6 @@
         mode: "{{ item.mode }}"
       loop:
         - { dir: "", mode: "0700" }
-        - { dir: maint, mode: "0700" }
         - { dir: config, mode: "0700" }
         - { dir: data, mode: "0700" }
         - { dir: cache, mode: "0700" }
@@ -165,22 +174,6 @@
         group: root
         mode: "0600"
       register: nas_backup_compose
-
-    - name: Maintenance container files (env holds the maintenance key; crontab; script)
-      ansible.builtin.template:
-        src: "{{ item.src }}"
-        dest: "{{ nas_backup_root }}/maint/{{ item.dest }}"
-        owner: root
-        group: root
-        mode: "{{ item.mode }}"
-      loop:
-        - { src: maint.env.j2, dest: maint.env, mode: "0600" }
-        - { src: maint-crontab.j2, dest: crontab, mode: "0644" }
-        - { src: maint.sh.j2, dest: maint.sh, mode: "0755" }
-      loop_control:
-        label: "{{ item.dest }}"
-      register: nas_backup_maint_files
-      no_log: true
 
     # Backrest rewrites config.json itself (modno, repo guid). The repo's version is kept
     # next to it and only re-applied when the REPO's rendering changes.
@@ -211,26 +204,36 @@
       register: nas_backup_applied
       no_log: true
 
+    # --remove-orphans: also removes the retired restic-maint container (retention moved into
+    # Backrest on 2026-11-28); nothing else runs in this compose project.
     - name: Start / update the container
-      ansible.builtin.command: docker compose -f {{ nas_backup_root }}/compose.yaml up -d
+      ansible.builtin.command: docker compose -f {{ nas_backup_root }}/compose.yaml up -d --remove-orphans
       register: nas_backup_up
-      changed_when: nas_backup_up.stderr is search('Creat|Recreat|Start')
+      changed_when: nas_backup_up.stderr is search('Creat|Recreat|Start|Remov')
 
-    # Per container: `up` may (re)create only one of them (e.g. restic-maint for a changed env
-    # file); the other still needs a restart to load its changed files.
     - name: Restart Backrest to load a changed config
       ansible.builtin.command: docker compose -f {{ nas_backup_root }}/compose.yaml restart backrest
       when:
         - nas_backup_applied is changed
+        - nas_backup_restart | bool
         - nas_backup_up.stderr is not search('Container ' ~ nas_backup_project ~ '\s+(Creat|Recreat|Start)')
       changed_when: true
 
-    - name: Restart the maintenance container to load changed files
-      ansible.builtin.command: docker compose -f {{ nas_backup_root }}/compose.yaml restart restic-maint
+    - name: Config written, Backrest NOT restarted (nas_backup_restart=false)
+      ansible.builtin.debug:
+        msg: >-
+          The new config is in {{ nas_backup_root }}/config/config.json; the running Backrest still
+          uses the previous one until it restarts (or the same config is applied in the UI/API).
       when:
-        - nas_backup_maint_files is changed
-        - nas_backup_up.stderr is not search('Container ' ~ nas_backup_project ~ '-maint\s+(Creat|Recreat|Start)')
-      changed_when: true
+        - nas_backup_applied is changed
+        - not (nas_backup_restart | bool)
+        - nas_backup_up.stderr is not search('Container ' ~ nas_backup_project ~ '\s+(Creat|Recreat|Start)')
+
+    # The retired maintenance container's files (maint.env held the B2 maintenance key).
+    - name: Remove the old maintenance container's files
+      ansible.builtin.file:
+        path: "{{ nas_backup_root }}/maint"
+        state: absent
 
     # Optional hard schedule window: restart the container at this hour, which stops a
     # still-running backup (restic resumes next run; autoUnlock clears the lock).
@@ -252,7 +255,7 @@
         path: "{{ nas_backup_render_dir }}/{{ item }}"
         state: directory
         mode: "0700"
-      loop: [config, maint]
+      loop: [config]
 
     - name: Render compose.yaml and config/config.json
       ansible.builtin.template:
@@ -262,9 +265,6 @@
       loop:
         - { src: compose.yaml.j2, dest: compose.yaml }
         - { src: config.json.j2, dest: config/config.json }
-        - { src: maint.env.j2, dest: maint/maint.env }
-        - { src: maint-crontab.j2, dest: maint/crontab }
-        - { src: maint.sh.j2, dest: maint/maint.sh }
       loop_control:
         label: "{{ item.dest }}"
       no_log: true
