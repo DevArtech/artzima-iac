@@ -21,7 +21,6 @@ from USB installs through to running apps:
 | Off-site backups to Backblaze B2: buckets + scoped keys (OpenTofu), Postgres WAL/base (CNPG Barman Cloud plugin), volumes (VolSync restic), PBS (S3 datastore), NAS media + personal shares (Backrest/restic **on the NAS**) | OpenTofu, Flux, Ansible | `tofu/backblaze/`, `k8s/apps/backups/`, [`docs/backups.md`](docs/backups.md) |
 | Vaultwarden (`vault.<domain>`, never behind Access; `/admin` tailnet-only) on its own CNPG Postgres, nightly snapshot + encrypted NAS backup | Flux + app-template, CNPG, CronJob | `k8s/apps/vaultwarden/` ([manual steps §12](docs/manual-steps.md#12-vaultwarden)) |
 | Publishing every app (one Traefik behind one Cloudflare Tunnel) | `/apps.yaml` → generated Traefik routes + OpenTofu (cloudflare/cloudflare) + cloudflared in k8s | `apps.yaml`, `tofu/cloudflare/`, `k8s/apps/routes/`, `k8s/infrastructure/controllers/{traefik,cloudflared}.yaml` |
-| Private app images (skyjo) | GitHub Actions → **private** GHCR packages, pulled with a secret synced from Infisical | [`images/`](images/README.md), private builder workflow template |
 | Secrets (none in git, not even encrypted) | **Infisical** → Ansible lookups, OpenTofu provider (ephemeral), External Secrets Operator | [`docs/secrets.md`](docs/secrets.md), `k8s/secrets/` |
 | Derived credentials (Tailscale auth keys, the cluster's Infisical identity) from five root credentials | OpenTofu (tailscale, infisical) + `make gen-secrets` | `tofu/bootstrap/`, `scripts/gen_secrets.py` |
 | Gates and self-checks: preflight, confirmations, monthly restore tests, alerts to one webhook | make, CronJobs, Alertmanager | `scripts/preflight.py`, `scripts/verify.py`, `k8s/apps/backups/maintenance.yaml`, `k8s/infrastructure/configs/alerts.yaml` |
@@ -95,7 +94,6 @@ tofu/         Talos VMs + bootstrap, Jellyfin LXC, llm LXC, ts-router LXCs
               tofu/bootstrap (Tailscale auth keys + the ESO identity, derived from root credentials)
 k8s/          clusters/artzima (Flux entry), infrastructure/ (incl. external-secrets), apps/,
               secrets/ (ClusterSecretStore + ExternalSecrets: Infisical paths only)
-images/       build definitions for the private app images (skyjo: Dockerfile with LFS weights)
 .github/      workflows/ci.yml (make lint on every PR), security.yml (gitleaks)
 scripts/      labdata/render helpers, validate_k8s.py, install-tools.sh, infisical_exec.py,
               preflight.py, verify.py, gen_secrets.py, confirm.sh (the "yes" gate),
@@ -161,46 +159,17 @@ Before phase 2 the machines are installed from USB (`make answers`, `install/pre
 MACs and installs onto the disk with the inventory serial. Every target also runs alone
 (`make help`), and every playbook is idempotent.
 
-### Private app images (GHCR)
+### Private images (GHCR)
 
-`skyjo` is the operator's own app (Alexandria was removed 2026-11-28). Its image is **private**
-GHCR packages built in a separate **private builder repository**. This public repository
-contains build definitions and a guarded workflow template at
-`images/private-builder/images.yml`; it does not publish application images. The app repos
-are not modified:
+The only private image left is the patched Seerr (`ghcr.io/devartech/seerr`, built in the separate
+`artzima-images` repository). The `media` namespace is labelled `artzima.io/ghcr-pull: "true"`, and
+ESO's `ClusterExternalSecret` (`k8s/secrets/ghcr-pull.yaml`) creates the `ghcr-pull`
+`dockerconfigjson` there from Infisical `/k8s/ghcr` (a classic PAT, `read:packages`;
+[manual steps §7](docs/manual-steps.md#7-private-images-ghcr-pat-and-pull-secret)).
+Why private GHCR: [decisions](docs/decisions.md#private-app-images-on-ghcr).
 
-| Image | Built from | Pin |
-|---|---|---|
-| `ghcr.io/devartech/skyjo` | [`images/skyjo/Dockerfile`](images/skyjo/Dockerfile) (clones skynet at the pin **with Git LFS**: the MuZero weights are in the image; API + frontend on one origin) | `images/skyjo/upstream.env` |
-
-- **When:** in the private builder, on a push to `main` that touches `images/**` or the workflow, every Monday
-  (refreshes base images at the same pin), and by hand (*Actions → images → Run workflow*,
-  optionally with another upstream ref).
-- **Tags:** the resolved upstream commit SHA, plus `latest`. The HelmReleases pin the SHA tag.
-- **Bumping an app:** change the pin in the private builder, synchronise its public pin, wait for the
-  workflow, then set the same SHA as the image tag in `k8s/apps/<app>/helmrelease.yaml`.
-- **Pulling:** every pod of the app has `imagePullSecrets: [ghcr-pull]`. ESO's
-  `ClusterExternalSecret` (`k8s/secrets/ghcr-pull.yaml`) creates that `dockerconfigjson` in every
-  namespace labelled `artzima.io/ghcr-pull: "true"` (skyjo) from Infisical
-  `/k8s/ghcr` (a classic PAT with only `read:packages`;
-  [manual steps §7](docs/manual-steps.md#7-private-images-ghcr-pat-and-pull-secret)).
-  If you add a namespace that uses these images, give it that label.
-- Details and local builds: [`images/README.md`](images/README.md). Why private GHCR, and the
-  fully in-cluster alternative: [decisions](docs/decisions.md#private-app-images-on-ghcr).
-
-### Skyjo model storage
-
-- **Skyjo is stateless.** The weights come from source control: DevArtech/skynet keeps them
-  in **Git LFS** (`runs/muzero_baseline/checkpoints/checkpoint.pt`,
-  `runs/muzero_belief/checkpoints/checkpoint.pt`, ~0.4 GB together).
-  - **Build:** the image build fetches exactly those two objects with `git lfs pull` and **fails**
-    unless each is a real file. That means not a ~134-byte pointer, at least 1 MiB, and its
-    sha256 equal to the pointer's oid.
-  - **Lookup:** upstream's default lookup globs `checkpoint_iter_*.pt`, so the image adds
-    `checkpoint_iter_1.pt → checkpoint.pt` in each folder and asserts that the lookup finds a
-    real checkpoint. No volume.
-  - **New weights:** commit them upstream (LFS), bump `UPSTREAM_REF`, and set the new image tag.
-  - **LFS bandwidth:** [decisions](docs/decisions.md#private-app-images-on-ghcr).
+Alexandria and Skyjo were removed on 2026-11-28 (namespaces, routes, image build definitions);
+`git revert` of the removal commits brings them back.
 
 ### Bootstrap Flux
 
@@ -425,8 +394,6 @@ itself always runs untagged; install on a native/untagged port.
 | kube-prometheus-stack chart | 93.9.0 |
 | tailscale-operator chart | 1.104.7 |
 | bjw-s app-template | 5.3.0 |
-| App images: upstream pins | skynet `e62a825d` (= main, weights via Git LFS) |
-| skyjo image | python:3.12-slim-bookworm, node:22-bookworm-slim, torch 2.15.0+cpu, fastapi 0.165.0, uvicorn 0.54.0, numpy 2.5.5 |
 | GitHub Actions | checkout v7.0.1, setup-buildx v4.4.1, login v4.8.0, metadata v6.2.0, build-push v7.4.0 |
 | Linters / guards | hadolint 2.15.1, actionlint 1.7.12, shellcheck 0.11.0, gitleaks 8.30.1 |
 | Infisical Python SDK | infisicalsdk 1.4.1 (tools venv; used by `infisical.vault` and `scripts/infisical_exec.py`) |
@@ -461,7 +428,7 @@ Run `make lint`. It is offline apart from chart and schema downloads, and needs 
   `ClusterExternalSecret`, `ClusterSecretStore`), with the datreeio catalog as the fallback
 - publishing: routes must equal `/apps.yaml` exactly, every backend Service and port must
   exist in the rendered manifests, and there must be no other Ingress/IngressRoute
-- `hadolint` on `images/*/Dockerfile`, `actionlint` on the workflows, `shellcheck` on the scripts
+- `actionlint` on the workflows, `shellcheck` on the scripts
 - `tofu test` on `tofu/cloudflare` with mocked providers (offline): one tunnel rule and one
   proxied CNAME per app, every rule pointing at Traefik, the 404 catch-all last, Access per
   `access_apps` (variable, or the JSON from Infisical), unknown Access apps rejected, and the tunnel

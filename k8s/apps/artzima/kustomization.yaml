@@ -5,7 +5,6 @@ resources:
   - ../routes # generated from /apps.yaml: the only public routes
   - ../external
   - ../wizarr
-  - ../skyjo
   - ../media
   - ../recs # recommendations (namespace media, cluster-internal only)
   - ../vaultwarden

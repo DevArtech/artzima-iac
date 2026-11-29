@@ -46,10 +46,6 @@ apps:
     service: wizarr
     port: 5690
     setup_paths: [/setup]
-  - name: skyjo # one service: API (/api) + frontend on one origin
-    namespace: skyjo
-    service: skyjo
-    port: 8080
   - name: grafana
     namespace: monitoring
     service: kube-prometheus-stack-grafana

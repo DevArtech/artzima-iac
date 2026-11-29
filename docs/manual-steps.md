@@ -331,16 +331,12 @@ from the Talos node IPs (pod traffic is SNATed when it leaves the cluster), so:
 
 ## 7. Private images: GHCR PAT and pull secret
 
-Application image publishing runs in a separate **private builder repository**.
-The public IaC repository contains definitions and pins, not an active publishing workflow.
-The only target is `skyjo` (the Alexandria images were removed 2026-11-28).
+Image publishing runs outside this repository (the private `artzima-images` repository builds the
+patched Seerr). This repository only holds the pull secret. The Alexandria and Skyjo images and the
+private-builder template were removed 2026-11-28. Public packages cannot be changed back to private,
+so keep every package private.
 
-1. **Prepare the private builder:** follow [the image build guide](../images/README.md#private-builder-requirement).
-2. **Verify privacy before application builds:** the builder checks repository privacy,
-   registers empty packages and checks private visibility, then verifies every target
-   before building. Do not proceed on a failed check. Public packages cannot be changed
-   back to private; a private replacement is required.
-3. **The token** is root credential #5 ([OPERATOR-SETUP A2](OPERATOR-SETUP.md#a2-accounts-and-the-other-four-root-credentials)):
+1. **The token** is root credential #5 ([OPERATOR-SETUP A2](OPERATOR-SETUP.md#a2-accounts-and-the-other-four-root-credentials)):
    *Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)*.
    - Note: `artzima`. Expiration: your choice; put a reminder before it expires.
    - Scopes: **`read:packages`** (image pulls) and **`public_repo`** (`make flux-bootstrap` pushes
@@ -349,16 +345,16 @@ The only target is `skyjo` (the Alexandria images were removed 2026-11-28).
    - Trade-off: one token instead of two; `public_repo` can write to your public repos. If you
      prefer, keep it `read:packages` only and give `flux-bootstrap` a separate short-lived token:
      `make flux-bootstrap` then needs a small edit of its `--set GITHUB_TOKEN=` path.
-4. **Store it in Infisical:** `/k8s/ghcr/GHCR_PULL_TOKEN`; `/k8s/ghcr/GHCR_USERNAME` (`devartech`)
+2. **Store it in Infisical:** `/k8s/ghcr/GHCR_PULL_TOKEN`; `/k8s/ghcr/GHCR_USERNAME` (`devartech`)
    is generated. The ESO `ClusterExternalSecret`
    (`k8s/secrets/ghcr-pull.yaml`) builds the `kubernetes.io/dockerconfigjson` Secret
    `ghcr-pull` in every namespace labelled `artzima.io/ghcr-pull: "true"` (today:
-   skyjo). Nothing goes to git.
-5. **Check:** `kubectl -n skyjo get secret ghcr-pull`. A wrong token shows up as
-   `ErrImagePull … 401/403 Unauthorized` in `kubectl -n skyjo describe pod`.
+   `media`, for Seerr). Nothing goes to git.
+3. **Check:** `kubectl -n media get secret ghcr-pull`. A wrong token shows up as
+   `ErrImagePull … 401/403 Unauthorized` in `kubectl -n media describe pod`.
 
 **Rotating or expiry:** create a new token, replace `GHCR_PULL_TOKEN` in Infisical (ESO picks it up
-within an hour, or force it: `kubectl -n skyjo annotate externalsecret ghcr-pull force-sync=$(date +%s) --overwrite`),
+within an hour, or force it: `kubectl -n media annotate externalsecret ghcr-pull force-sync=$(date +%s) --overwrite`),
 then revoke the old token. Running pods keep working on an expired token (the image is cached on
 the node), but rescheduled pods on another node can't pull until the Secret is renewed.
 
@@ -369,20 +365,10 @@ Alexandria was spun down and deleted on 2026-11-28: namespace, HelmRelease, rout
 removal commit restores them). Its library held only an empty initialised folder tree. The old restic
 snapshots `alexandria/alexandria-library` stay in the B2 restic bucket untouched (no retention runs on them any more).
 
-## 9. Skyjo: checkpoints
+## 9. Skyjo (removed 2026-11-28)
 
-Nothing to do: the weights are **in the image**. DevArtech/skynet keeps them in Git LFS
-(`runs/{muzero_baseline,muzero_belief}/checkpoints/checkpoint.pt`), and the image build pulls
-them, fails if one is only an LFS pointer or doesn't match its oid, and adds
-`checkpoint_iter_1.pt → checkpoint.pt` so the backend's default lookup (`checkpoint_iter_*.pt`)
-finds them. Skyjo has no volume.
-
-- **New weights:** commit them to skynet (LFS, same paths), bump `UPSTREAM_REF` in
-  `images/skyjo/upstream.env`, push, wait for the `images` workflow, then set the new tag in
-  `k8s/apps/skyjo/helmrelease.yaml`.
-- **Check:** in the CI log, the build prints `checkpoint ok: … (sha256 …)` and
-  `ok runs/…: checkpoint_iter_1.pt -> checkpoint.pt`. In the app, start a game against a MuZero
-  agent with no explicit checkpoint path.
+Skyjo was spun down and deleted on 2026-11-28 (namespace, HelmRelease, route, image build definition).
+It was stateless: nothing to restore. The GHCR package `ghcr.io/devartech/skyjo` still exists, unbuilt.
 
 ## 10. Media stack (arr + qBittorrent + Seerr)
 

@@ -231,8 +231,8 @@ Inspected read-only on 2026-11-23 (G.A.R.T.H.): `volume1` 7.3T (6.9T free), Dock
   unique part of `ID_SERIAL` is enough (the match is `*<serial>*`).
 - [x] (2026-11-23) `timezone` (America/Los_Angeles) in `.private/site/ansible/group_vars/all/lab.yml`.
 - [ ] `make render`, `make lint`, `make check-public` → all green. Commit and push to GitHub
-  (**public**). Create the separate private image builder; its workflow verifies privacy before building
-  application images ([manual steps §7](manual-steps.md#7-private-images-ghcr-pat-and-pull-secret) steps 1-2).
+  (**public**). Image builds live in the separate private `artzima-images` repository
+  ([manual steps §7](manual-steps.md#7-private-images-ghcr-pat-and-pull-secret)).
 
 ### A7. Hardware and network prerequisites
 

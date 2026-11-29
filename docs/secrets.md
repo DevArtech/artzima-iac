@@ -186,7 +186,6 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 
 Not in Infisical, on purpose:
 
-- **Skyjo** has no secrets besides `ghcr-pull`.
 - **Media stack:** `SERVER_COUNTRIES` (gluetun) is not secret: `vpn_server_countries` in
   `ansible/group_vars/all/media.yml`. The arr/Bazarr **UI logins** are created at first login and
   live in your password manager (the apps don't read them from env). The Surfshark **OpenVPN** service

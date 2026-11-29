@@ -56,13 +56,6 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: skyjo
-  labels:
-    artzima.io/ghcr-pull: "true" # gets the ghcr-pull Secret (k8s/secrets/ghcr-pull.yaml)
----
-apiVersion: v1
-kind: Namespace
-metadata:
   name: media # arr stack + qBittorrent/gluetun + Seerr + its CNPG Postgres (k8s/apps/media)
   labels:
     # The gluetun sidecar needs NET_ADMIN and the /dev/net/tun hostPath device,

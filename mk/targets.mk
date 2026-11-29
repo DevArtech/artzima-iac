@@ -244,7 +244,6 @@ lint-python: ## Byte-compile the Python helpers + render check
 	$(PY) scripts/test_private_site.py
 	$(PY) scripts/test_infisical_split.py
 	$(PY) scripts/test_make_dispatch.py
-	$(PY) scripts/test_private_package.py
 	$(PY) -m py_compile install/render_answers.py install/answer_server.py scripts/*.py
 	$(PY) install/render_answers.py --allow-placeholder >/dev/null
 	$(PY) scripts/render.py --check
@@ -255,7 +254,7 @@ lint-python: ## Byte-compile the Python helpers + render check
 	$(PY) -c 'import json; json.load(open("renovate.json"))' # Renovate config parses
 	bash -n install/prepare-iso.sh install/first-boot.sh scripts/*.sh
 	@for f in scripts/*.sh install/*.sh; do test -x $$f || { echo "not executable: $$f (chmod +x)"; exit 1; }; done
-	$(PY) -m py_compile images/skyjo/artzima_serve.py images/skyjo/check_weights.py k8s/apps/media/wiring/wire.py k8s/apps/media/wiring/seed.py \
+	$(PY) -m py_compile k8s/apps/media/wiring/wire.py k8s/apps/media/wiring/seed.py \
 	  k8s/apps/media/sabnzbd/clamav-scan.py \
 	  k8s/apps/monitoring/grafana-admin/sync.py \
 	  k8s/apps/recs/app/recs_core.py k8s/apps/recs/app/recs_server.py k8s/apps/recs/mf-build/build_rmf2.py
@@ -275,11 +274,10 @@ lint-k8s: ## kustomize build + kubeconform + helm template of every HelmRelease
 	$(PY) scripts/validate_k8s.py
 lint-flux: ## flux build --dry-run every Flux Kustomization (offline)
 	$(PY) scripts/lint_flux.py
-lint-images: ## hadolint (images/*/Dockerfile), actionlint (.github/workflows), shellcheck (scripts)
-	hadolint images/*/Dockerfile
+lint-images: ## actionlint (.github/workflows), shellcheck (scripts)
 	actionlint
 	shellcheck -S warning scripts/*.sh install/*.sh
-	@echo "images/workflows/scripts lint ok"
+	@echo "workflows/scripts lint ok"
 
 .PHONY: runtime-config
 runtime-config: ## Apply private cluster substitutions without committing them to Git

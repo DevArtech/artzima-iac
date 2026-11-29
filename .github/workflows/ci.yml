@@ -3,7 +3,7 @@
 # (`make deps`): gitleaks + public-repo guard, yamllint, Python + render freshness +
 # secrets manifest, ansible syntax + ansible-lint, tofu fmt/validate/test (mocked
 # providers, no credentials), kustomize + kubeconform + helm template, flux build,
-# hadolint/actionlint/shellcheck. No secrets, read-only token: fork PRs run it too.
+# actionlint/shellcheck. No secrets, read-only token: fork PRs run it too.
 # Renovate automerges patch/digest updates only after this passes (renovate.json).
 name: ci
 

@@ -6,7 +6,6 @@ local.yml
 local.yaml
 *.env
 !*.env.example
-!images/*/upstream.env
 .env*
 !.env.example
 .envrc

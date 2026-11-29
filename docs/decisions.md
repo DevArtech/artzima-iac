@@ -216,8 +216,8 @@ was not theoretical: on 2026-11-24 an unknown client reached Jellyfin's open wiz
 
 ## Private app images on GHCR
 
-- **The operator wants the images private.** `skyjo` (and, until it was removed on 2026-11-28, `alexandria`)
-  is a personal app, and its image (code, dependencies, the built frontend) should not be pullable by anyone else.
+- **The operator wants the images private.** `alexandria` and `skyjo` (both removed 2026-11-28)
+  were personal apps, and the patched Seerr still is: their images should not be pullable by anyone else.
 - **Private GHCR packages built by this (public) repo's Actions** are the cheapest way to get
   that with no new infrastructure:
   - The build runs in GitHub Actions (`images.yml`) with the job's own `GITHUB_TOKEN`
@@ -230,32 +230,15 @@ was not theoretical: on 2026-11-24 an unknown client reached Jellyfin's open wiz
     in every namespace labelled `artzima.io/ghcr-pull=true`.
   - The repo itself is **public** but the packages are not. Visibility is per package, and
     each one must show *Private* (check after the first run).
-  - The app repos stay untouched. Skyjo is cloned at a pinned SHA by our Dockerfile. Tags are the upstream SHA, so
-    what runs is traceable to an exact commit.
+  - Builds now live in the separate `artzima-images` repository (the `images/` tree here was removed 2026-11-28).
 - **Trade-offs:** the build depends on GitHub (Actions, GHCR) and the pull on the internet
   plus one PAT that expires. A pod rescheduled onto a node without the cached image can't start
   while GitHub is down or the PAT has lapsed. The weekly rebuild overwrites the `<sha>` tag with a
   fresh digest. Pin digests if you need byte-identical deploys.
-- **Skyjo's weights are part of the image, from Git LFS.** skynet keeps the two MuZero
-  checkpoints in Git LFS. The build pulls exactly those two objects, verifies them against
-  their pointers' sha256 oids (failing on a bare ~134-byte pointer), and links
-  `checkpoint_iter_1.pt → checkpoint.pt` for the backend's default lookup, without changing
-  upstream.
-  - **Why it's in the image:** the app is stateless, a pod can move freely, and "which weights
-    run" is the image tag. Before, they were an untracked, hand-seeded volume.
-  - **Cost:** a ~0.4 GB bigger image, and **LFS bandwidth**. Each uncached build downloads
-    ~0.37 GiB from LFS, billed to the **repository owner** (DevArtech), not to this repo.
-  - **Monthly budget:** GitHub's current free allowance is 10 GiB bandwidth/month for personal
-    accounts. A weekly rebuild (≈ 4-5 builds, ≈ 1.6-1.9 GiB) plus a few pin bumps fits easily.
-    Uploads don't count.
-  - **Older accounts:** some are still on the legacy 1 GiB/month LFS quota, where a weekly
-    rebuild would exceed it (LFS downloads are then blocked until the next month with a $0
-    budget). Check *Settings → Billing → Git LFS*. If so, drop the weekly schedule for `skyjo`,
-    or cache the LFS objects.
-  - **The image cache doesn't help:** the source stage is invalidated whenever the base image
-    changes, which is the point of the weekly run, so in practice every build is uncached.
-- **Alexandria: removed 2026-11-28.** The operator spun the app down. Namespace, HelmRelease, route,
-  VolSync source, `/k8s/alexandria` secrets entry and the `alexandria*` image definitions are deleted
+- **Alexandria and Skyjo: removed 2026-11-28.** The operator spun both apps down. Namespace, HelmRelease, route,
+  VolSync source, `/k8s/alexandria` secrets entry, Skyjo's namespace and HelmRelease, and the `images/` build
+  definitions plus the private-builder workflow template are deleted. Skyjo had no state; its GHCR packages
+  stay, unbuilt
   (`git revert` of the removal commit restores them). Its library PVC held only an empty initialised
   tree. The old restic snapshots `alexandria/alexandria-library` stay in B2, untouched and no longer
   pruned; the NAS folder `/volume1/Artzima/k8s/alexandria` is not deleted by the cluster (`Retain`).
