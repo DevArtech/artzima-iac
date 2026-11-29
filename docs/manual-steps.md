@@ -333,7 +333,7 @@ from the Talos node IPs (pod traffic is SNATed when it leaves the cluster), so:
 
 Application image publishing runs in a separate **private builder repository**.
 The public IaC repository contains definitions and pins, not an active publishing workflow.
-The four targets are `alexandria-mcp`, `alexandria-oauth-proxy`, `alexandria-cli` and `skyjo`.
+The only target is `skyjo` (the Alexandria images were removed 2026-11-28).
 
 1. **Prepare the private builder:** follow [the image build guide](../images/README.md#private-builder-requirement).
 2. **Verify privacy before application builds:** the builder checks repository privacy,
@@ -352,7 +352,7 @@ The four targets are `alexandria-mcp`, `alexandria-oauth-proxy`, `alexandria-cli
 4. **Store it in Infisical:** `/k8s/ghcr/GHCR_PULL_TOKEN`; `/k8s/ghcr/GHCR_USERNAME` (`devartech`)
    is generated. The ESO `ClusterExternalSecret`
    (`k8s/secrets/ghcr-pull.yaml`) builds the `kubernetes.io/dockerconfigjson` Secret
-   `ghcr-pull` in every namespace labelled `artzima.io/ghcr-pull: "true"` (alexandria and
+   `ghcr-pull` in every namespace labelled `artzima.io/ghcr-pull: "true"` (today:
    skyjo). Nothing goes to git.
 5. **Check:** `kubectl -n skyjo get secret ghcr-pull`. A wrong token shows up as
    `ErrImagePull … 401/403 Unauthorized` in `kubectl -n skyjo describe pod`.
@@ -362,106 +362,12 @@ within an hour, or force it: `kubectl -n skyjo annotate externalsecret ghcr-pull
 then revoke the old token. Running pods keep working on an expired token (the image is cached on
 the node), but rescheduled pods on another node can't pull until the Secret is renewed.
 
-## 8. Alexandria: secrets, library, first login, embedder
+## 8. Alexandria (removed 2026-11-28)
 
-**Library: initialised automatically when absent.**
-On the first start, the pod's `init-library` initContainer runs upstream's
-`alexandria init /srv/alexandria` on the empty library PVC (NAS
-`/volume1/Artzima/k8s/alexandria/alexandria-library`). The server needs an initialized library and
-refuses to start without one. The initContainer skips `init` whenever `.alexandria/` already exists, so
-later restarts never touch the library. Check it:
-```bash
-kubectl -n alexandria logs deploy/alexandria-mcp -c init-library   # "Initialized Alexandria library at /srv/alexandria" (first start)
-```
-**One-off by hand**, e.g. to start over: scale `alexandria-mcp` to 0 and empty the folder on the NAS
-(the StorageClass is `Retain`, nothing deletes it for you). Then either scale back up (the
-initContainer re-runs `init`), or run it yourself:
-```bash
-kubectl -n alexandria run alexandria-init --rm -i --restart=Never \
-  --image=ghcr.io/devartech/alexandria-cli:d4834470902654e0fffaf4e4af3f5bcf2a62d780 \
-  --overrides='{"spec":{"imagePullSecrets":[{"name":"ghcr-pull"}],"securityContext":{"runAsUser":10001,"runAsGroup":10001,"fsGroup":10001},
-    "containers":[{"name":"alexandria-init","image":"ghcr.io/devartech/alexandria-cli:d4834470902654e0fffaf4e4af3f5bcf2a62d780",
-    "args":["init","/srv/alexandria"],"volumeMounts":[{"name":"lib","mountPath":"/srv/alexandria"}]}],
-    "volumes":[{"name":"lib","persistentVolumeClaim":{"claimName":"alexandria-library"}}]}}'
-```
-
-**Secrets.** `make gen-secrets` creates `/k8s/alexandria`: `ALEXANDRIA_MCP_TOKEN` (hex:32),
-`LOGIN_USERNAME` (`admin`), `LOGIN_PASSWORD` (hex:16), and `LEGACY_BEARER_TOKEN` and
-`OPENAI_API_KEY` (empty). ESO syncs them into the Secret `alexandria/alexandria`.
-`ALEXANDRIA_MCP_TOKEN` is the bearer that `alexandria-mcp` enforces. The proxy injects it, and
-by default it is also the legacy bearer for Cursor/Codex. To use an existing client token, put it into Infisical **before** `make gen-secrets`: existing keys are never changed.
-
-**Don't put `alexandria` in `CLOUDFLARE_ACCESS_APPS`** (Cloudflare Access). Claude's OAuth flow and
-bearer clients can't get past a browser Access login, and the proxy is the auth layer.
-Only the proxy is public (`alexandria.<domain>` → Service `alexandria:8081`).
-`alexandria-mcp:8080` has no route, and the proxy reaches it in-cluster.
-
-**Check** (from anywhere):
-
-```bash
-curl https://alexandria.<domain>/health
-curl https://alexandria.<domain>/.well-known/oauth-protected-resource/mcp   # "resource": "https://alexandria.<domain>/mcp"
-curl -i -X POST https://alexandria.<domain>/mcp                             # 401 + WWW-Authenticate: Bearer resource_metadata=…
-```
-
-**Claude (web/Desktop custom connector), OAuth:**
-
-1. *Settings → Connectors → Add custom connector*.
-2. URL: `https://alexandria.<domain>/mcp`. Leave **Client ID / secret empty**, because Claude
-   registers itself (DCR).
-3. *Connect*. The proxy's login page opens. Sign in with `LOGIN_USERNAME` / `LOGIN_PASSWORD`.
-4. If it hangs on "Checking connection…", delete the connector and add it again with only the URL. The OAuth
-   signing keys and registered clients live on the `alexandria-oauth-data` PVC. Losing that PVC
-   requires the clients to register again.
-
-**Cursor / Codex / Claude Desktop with a static bearer** (`ALLOW_LEGACY_STATIC_TOKEN=true` is
-set in the HelmRelease):
-
-- Cursor, `~/.cursor/mcp.json`:
-  ```json
-  { "mcpServers": { "alexandria": {
-      "url": "https://alexandria.<domain>/mcp",
-      "headers": { "Authorization": "Bearer <ALEXANDRIA_MCP_TOKEN or LEGACY_BEARER_TOKEN>" } } } }
-  ```
-- Codex, `~/.codex/config.toml` (token in your shell env `ALEXANDRIA_MCP_TOKEN`):
-  ```toml
-  [mcp_servers.alexandria]
-  url = "https://alexandria.<domain>/mcp"
-  bearer_token_env_var = "ALEXANDRIA_MCP_TOKEN"
-  enabled = true
-  ```
-
-**Embedder.** The default is the in-process **fastembed** (`BGESmallENV15`). On first start
-it downloads the model from Hugging Face to the `alexandria-cache` PVC (this needs outbound
-internet), and the startup probe allows 10 minutes. To use an **OpenAI-compatible endpoint**
-instead (Ollama, LocalAI, TEI, or OpenAI itself):
-
-1. Edit the library's config. It's on the NAS at
-   `/volume1/Artzima/k8s/alexandria/alexandria-library/.alexandria/config.toml` (the container's
-   root filesystem is read-only, so edit it NAS-side as root, and keep the owner at 10001):
-   ```toml
-   [providers]
-   embedder = "openai"
-
-   [providers.openai]
-   base_url = "http://ollama.ollama.svc.cluster.local:11434/v1"  # or a LAN host, or https://api.openai.com/v1
-   embed_model = "nomic-embed-text"
-   api_key_env = "OPENAI_API_KEY"   # read only if set and non-empty
-   ```
-2. If the endpoint needs a key, put it in Infisical `/k8s/alexandria/OPENAI_API_KEY`. An empty
-   value means none, and keyless endpoints get no `Authorization` header.
-3. `kubectl -n alexandria rollout restart deploy/alexandria-mcp`. When the embedder changes,
-   the server **re-embeds every engram at startup**. For a big library, raise
-   `probes.startup.spec.failureThreshold` for that first start. Every client shares this single
-   embedder, so nothing changes on the client side.
-4. Optional: with a remote embedder, the `alexandria-cache` PVC and most of the 1.5 GiB memory
-   limit are unnecessary. Shrink them.
-
-**SQLite on NFS.** `.alexandria/index.db` is SQLite on the NFS PVC. That is safe for **one**
-process using NFSv4.1 locks (hard mount), which is why the deployment is 1 replica with `Recreate`.
-Never run a second pod or a CLI against the same files while the server runs. The engram
-files are the source of truth, and the index is a cache. Back up the library dir yourself
-(for example NAS snapshots of `/volume1/Artzima/k8s/alexandria`). The PVC is not in PBS.
+Alexandria was spun down and deleted on 2026-11-28: namespace, HelmRelease, route, VolSync source,
+`/k8s/alexandria` secrets entry and image build definitions are gone from git (`git revert` of the
+removal commit restores them). Its library held only an empty initialised folder tree. The old restic
+snapshots `alexandria/alexandria-library` stay in the B2 restic bucket untouched (no retention runs on them any more).
 
 ## 9. Skyjo: checkpoints
 

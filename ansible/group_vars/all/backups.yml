@@ -73,7 +73,6 @@ backup_volumes:
   - { namespace: paperless, pvc: paperless-media, uid: 1000, gid: 1000, hour: 1 }
   - { namespace: paperless, pvc: paperless-data, uid: 1000, gid: 1000, hour: 1 }
   - { namespace: paperless, pvc: paperless-export, uid: 1000, gid: 1000, hour: 3 }
-  - { namespace: alexandria, pvc: alexandria-library, uid: 10001, gid: 10001, hour: 1 }
   - { namespace: monitoring, pvc: kube-prometheus-stack-grafana, uid: 472, gid: 472, hour: 1 }
   - { namespace: media, pvc: sonarr, uid: 1000, gid: 1000, hour: 4 }
   - { namespace: media, pvc: radarr, uid: 1000, gid: 1000, hour: 4 }

@@ -46,10 +46,6 @@ apps:
     service: wizarr
     port: 5690
     setup_paths: [/setup]
-  - name: alexandria # the OAuth proxy only; alexandria-mcp:8080 stays internal
-    namespace: alexandria
-    service: alexandria
-    port: 8081
   - name: skyjo # one service: API (/api) + frontend on one origin
     namespace: skyjo
     service: skyjo

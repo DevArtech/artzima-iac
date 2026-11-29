@@ -163,7 +163,7 @@ project holds **only** `/k8s/**`, and the cluster's identity `artzima-eso` gets 
   project is **denied** ([secrets](secrets.md#runtime-identity-boundary)).
 - [ ] **Copy the logins for people** into your password manager: Infisical folder `/operator`
   (main project: `VAULTWARDEN_ADMIN_PASSWORD`, `BACKREST_PASSWORD`), plus, in the cluster's project,
-  `/k8s/paperless/ADMIN_PASSWORD`, `/k8s/alexandria/LOGIN_PASSWORD`,
+  `/k8s/paperless/ADMIN_PASSWORD`,
   `/k8s/media/QBITTORRENT_PASSWORD`.
 - [ ] **Grafana admin login (yours):** set `/k8s/monitoring/GRAFANA_ADMIN_USER` and
   `GRAFANA_ADMIN_PASSWORD` in the cluster's project (`by: operator`; `make preflight` waits for
@@ -394,7 +394,6 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
 - [ ] **Grafana:** `https://grafana.<domain>` with your login (`/k8s/monitoring/GRAFANA_ADMIN_*`);
   the home dashboard is "artzima: overview", the rest in folders Hosts / Platform / Databases
   ([manual steps §15](manual-steps.md#15-grafana)).
-- [ ] **Alexandria:** first logins ([manual steps §8](manual-steps.md#8-alexandria-secrets-library-first-login-embedder)).
 - [ ] **Backrest on the NAS:** <http://192.0.2.156:9898>, user `admin` / `/operator/BACKREST_PASSWORD`.
   When the first **full** upload has finished and a test restore worked: **review any existing backup-provider transition** ([backups](backups.md#backup-provider-transition)).
 - [ ] **Alerts:** when Headquarters has its endpoint, put the https URL into

@@ -106,7 +106,6 @@ Each key's `by:` (operator / generated / automation) and `generate:` recipe is i
 /k8s/alerts           |  THE alert webhook URL (Alertmanager + Backrest on the NAS)
 /k8s/tailscale        |  one folder per Kubernetes area, read by ESO
 /k8s/ghcr             |
-/k8s/alexandria       |
 /k8s/media            |  media stack: arr API keys, qBittorrent login, Jellyfin API key
 /k8s/vpn              |  Surfshark WireGuard (gluetun)
 /k8s/vaultwarden      |  Vaultwarden admin token hash, backup passphrase, optional SMTP
@@ -175,8 +174,6 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 | `/k8s/vaultwarden/SMTP_HOST`, `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD` | empty = no mail; fill in to enable | gen (empty), you | ESO → `vaultwarden/vaultwarden` (only non-empty keys emitted) |
 | `/k8s/monitoring/GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | your own Grafana admin login; a change reaches Grafana through the `grafana-admin-sync` Job ([manual steps §15](manual-steps.md#15-grafana)) | you | ESO → `monitoring/grafana-admin` |
 | `/k8s/ghcr/GHCR_USERNAME` | `devartech` | gen | ESO → `ghcr-pull` |
-| `/k8s/alexandria/ALEXANDRIA_MCP_TOKEN`, `LOGIN_USERNAME`, `LOGIN_PASSWORD` | hex:32, `admin`, hex:16 | gen | ESO → `alexandria/alexandria` |
-| `/k8s/alexandria/LEGACY_BEARER_TOKEN`, `OPENAI_API_KEY` | empty (= reuse the MCP token / no embedder key) | gen (empty) | same |
 | `/k8s/media/{SONARR,RADARR,LIDARR,PROWLARR,BAZARR}_API_KEY`, `SEERR_API_KEY` | hex:16 / hex:32, **pre-seeded** into the apps | gen | ESO → `media/media-apikeys`: the apps, media-wiring Job, Recyclarr |
 | `/k8s/media/SABNZBD_API_KEY` | hex:16, **pre-seeded** into SABnzbd (image entrypoint, every start) | gen | ESO → `media/media-apikeys`: SABnzbd, media-wiring Job |
 | `/k8s/media/NZBGEEK_API_KEY` | your NZBGeek API key (*My Account*) | you | ESO → `media/usenet`: media-wiring Job → Prowlarr's NZBGeek indexer |

@@ -216,8 +216,8 @@ was not theoretical: on 2026-11-24 an unknown client reached Jellyfin's open wiz
 
 ## Private app images on GHCR
 
-- **The operator wants the images private.** `alexandria` and `skyjo` are personal apps, and
-  their images (code, dependencies, the built frontend) should not be pullable by anyone else.
+- **The operator wants the images private.** `skyjo` (and, until it was removed on 2026-11-28, `alexandria`)
+  is a personal app, and its image (code, dependencies, the built frontend) should not be pullable by anyone else.
 - **Private GHCR packages built by this (public) repo's Actions** are the cheapest way to get
   that with no new infrastructure:
   - The build runs in GitHub Actions (`images.yml`) with the job's own `GITHUB_TOKEN`
@@ -230,8 +230,7 @@ was not theoretical: on 2026-11-24 an unknown client reached Jellyfin's open wiz
     in every namespace labelled `artzima.io/ghcr-pull=true`.
   - The repo itself is **public** but the packages are not. Visibility is per package, and
     each one must show *Private* (check after the first run).
-  - The app repos stay untouched. Alexandria is built from its **own** Dockerfiles via a pinned git
-    context, and Skyjo is cloned at a pinned SHA by our Dockerfile. Tags are the upstream SHA, so
+  - The app repos stay untouched. Skyjo is cloned at a pinned SHA by our Dockerfile. Tags are the upstream SHA, so
     what runs is traceable to an exact commit.
 - **Trade-offs:** the build depends on GitHub (Actions, GHCR) and the pull on the internet
   plus one PAT that expires. A pod rescheduled onto a node without the cached image can't start
@@ -255,14 +254,11 @@ was not theoretical: on 2026-11-24 an unknown client reached Jellyfin's open wiz
     or cache the LFS objects.
   - **The image cache doesn't help:** the source stage is invalidated whenever the base image
     changes, which is the point of the weekly run, so in practice every build is uncached.
-- **`alexandria-cli` is upstream's release binary, not a source build.** The server image has no
-  CLI, but the library must be `alexandria init`-ed once.
-  - **Why the release asset:** upstream publishes exactly that binary per release. The image
-    downloads it, pinned by **sha256** (equal to the digest GitHub shows for the asset). CI
-    refuses to build unless the release tag is the same commit as the server's pin, so CLI and
-    server always match.
-  - **Why not compile it:** that would double the Rust build time for a one-line init.
-  - **Base image:** Debian trixie, because the binary needs glibc ≥ 2.39.
+- **Alexandria: removed 2026-11-28.** The operator spun the app down. Namespace, HelmRelease, route,
+  VolSync source, `/k8s/alexandria` secrets entry and the `alexandria*` image definitions are deleted
+  (`git revert` of the removal commit restores them). Its library PVC held only an empty initialised
+  tree. The old restic snapshots `alexandria/alexandria-library` stay in B2, untouched and no longer
+  pruned; the NAS folder `/volume1/Artzima/k8s/alexandria` is not deleted by the cluster (`Retain`).
 - **Fully internal alternative (possible later step, not built):** an in-cluster OCI
   registry such as **Zot** (single binary, OCI-native, NFS-backed storage, htpasswd/OIDC auth,
   optional pull-through cache for Docker Hub/GHCR), plus **in-cluster builds** (BuildKit

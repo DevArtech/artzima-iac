@@ -148,7 +148,6 @@ doesn't; resolved alerts send a short note). HQ is on the tailnet only, so:
 | Vaultwarden `/data` (keys, attachments) | encrypted tarball (NAS, nightly) | bucket **restic**: `vaultwarden/vaultwarden-data` | 01:00 UTC | restic: 7 daily, 4 weekly, 6 monthly |
 | Paperless media + data | the NAS folders themselves | restic: `paperless/paperless-media`, `paperless/paperless-data` | 01:07, 01:14 UTC | same |
 | Paperless export (`document_exporter` mirror) | `/volume1/Artzima/backups/paperless` | restic: `paperless/paperless-export` | 03:00 UTC (export runs 02:30 local) | same |
-| Alexandria library | (NFS PVC) | restic: `alexandria/alexandria-library` | 01:21 UTC | same |
 | Grafana | (NFS PVC) | restic: `monitoring/kube-prometheus-stack-grafana` | 01:28 UTC | same |
 | arr configs (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, Seerr's `settings.json`, SABnzbd) | (NFS PVCs; the arrs also write their own zip backups to `/config/Backups`) | restic: `media/<app>` | 04:00-04:49 UTC | same |
 | Proxmox guests (vzdump) | PBS datastore `artzima` (ZimaBoard) | bucket **pbs**: S3 datastore `b2` | sync 04:30 (PBS local time) | PBS prune: 7 daily, 4 weekly, 6 monthly; GC Sat 06:00 |
@@ -604,7 +603,7 @@ in the TODO list of the README.
   - `kubectl cnpg psql`, or a pod with `psql`, then `select count(*) from users;`;
   - delete the test cluster afterwards.
 - [ ] **restic:**
-  - `ReplicationDestination` restore of `alexandria-library` into a **new** test PVC;
+  - `ReplicationDestination` restore of `vaultwarden-data` into a **new** test PVC;
   - mount it in a busybox pod and spot-check files;
   - delete the PVC and its folder.
 - [ ] **restic without Kubernetes:** from the workstation, `restic snapshots` and

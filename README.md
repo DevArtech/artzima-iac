@@ -21,7 +21,7 @@ from USB installs through to running apps:
 | Off-site backups to Backblaze B2: buckets + scoped keys (OpenTofu), Postgres WAL/base (CNPG Barman Cloud plugin), volumes (VolSync restic), PBS (S3 datastore), NAS media + personal shares (Backrest/restic **on the NAS**) | OpenTofu, Flux, Ansible | `tofu/backblaze/`, `k8s/apps/backups/`, [`docs/backups.md`](docs/backups.md) |
 | Vaultwarden (`vault.<domain>`, never behind Access; `/admin` tailnet-only) on its own CNPG Postgres, nightly snapshot + encrypted NAS backup | Flux + app-template, CNPG, CronJob | `k8s/apps/vaultwarden/` ([manual steps §12](docs/manual-steps.md#12-vaultwarden)) |
 | Publishing every app (one Traefik behind one Cloudflare Tunnel) | `/apps.yaml` → generated Traefik routes + OpenTofu (cloudflare/cloudflare) + cloudflared in k8s | `apps.yaml`, `tofu/cloudflare/`, `k8s/apps/routes/`, `k8s/infrastructure/controllers/{traefik,cloudflared}.yaml` |
-| Private app images (alexandria, skyjo) | GitHub Actions → **private** GHCR packages, pulled with a secret synced from Infisical | [`images/`](images/README.md), private builder workflow template |
+| Private app images (skyjo) | GitHub Actions → **private** GHCR packages, pulled with a secret synced from Infisical | [`images/`](images/README.md), private builder workflow template |
 | Secrets (none in git, not even encrypted) | **Infisical** → Ansible lookups, OpenTofu provider (ephemeral), External Secrets Operator | [`docs/secrets.md`](docs/secrets.md), `k8s/secrets/` |
 | Derived credentials (Tailscale auth keys, the cluster's Infisical identity) from five root credentials | OpenTofu (tailscale, infisical) + `make gen-secrets` | `tofu/bootstrap/`, `scripts/gen_secrets.py` |
 | Gates and self-checks: preflight, confirmations, monthly restore tests, alerts to one webhook | make, CronJobs, Alertmanager | `scripts/preflight.py`, `scripts/verify.py`, `k8s/apps/backups/maintenance.yaml`, `k8s/infrastructure/configs/alerts.yaml` |
@@ -95,7 +95,7 @@ tofu/         Talos VMs + bootstrap, Jellyfin LXC, llm LXC, ts-router LXCs
               tofu/bootstrap (Tailscale auth keys + the ESO identity, derived from root credentials)
 k8s/          clusters/artzima (Flux entry), infrastructure/ (incl. external-secrets), apps/,
               secrets/ (ClusterSecretStore + ExternalSecrets: Infisical paths only)
-images/       build definitions for the private app images (alexandria: upstream pin + CLI; skyjo: Dockerfile with LFS weights)
+images/       build definitions for the private app images (skyjo: Dockerfile with LFS weights)
 .github/      workflows/ci.yml (make lint on every PR), security.yml (gitleaks)
 scripts/      labdata/render helpers, validate_k8s.py, install-tools.sh, infisical_exec.py,
               preflight.py, verify.py, gen_secrets.py, confirm.sh (the "yes" gate),
@@ -163,7 +163,7 @@ MACs and installs onto the disk with the inventory serial. Every target also run
 
 ### Private app images (GHCR)
 
-`alexandria` and `skyjo` are the operator's own apps. Their images are **private**
+`skyjo` is the operator's own app (Alexandria was removed 2026-11-28). Its image is **private**
 GHCR packages built in a separate **private builder repository**. This public repository
 contains build definitions and a guarded workflow template at
 `images/private-builder/images.yml`; it does not publish application images. The app repos
@@ -171,9 +171,6 @@ are not modified:
 
 | Image | Built from | Pin |
 |---|---|---|
-| `ghcr.io/devartech/alexandria-mcp` | upstream `Dockerfile` (git context) | `images/alexandria/upstream.env` |
-| `ghcr.io/devartech/alexandria-oauth-proxy` | upstream `proxy/Dockerfile` (git context `:proxy`) | same |
-| `ghcr.io/devartech/alexandria-cli` | [`images/alexandria-cli/Dockerfile`](images/alexandria-cli/Dockerfile): upstream's **release** binary `alexandria` (sha256-pinned; CI checks the release tag is the pinned commit), for `alexandria init` | same (`UPSTREAM_CLI_VERSION`, `UPSTREAM_CLI_SHA256`) |
 | `ghcr.io/devartech/skyjo` | [`images/skyjo/Dockerfile`](images/skyjo/Dockerfile) (clones skynet at the pin **with Git LFS**: the MuZero weights are in the image; API + frontend on one origin) | `images/skyjo/upstream.env` |
 
 - **When:** in the private builder, on a push to `main` that touches `images/**` or the workflow, every Monday
@@ -182,29 +179,17 @@ are not modified:
 - **Tags:** the resolved upstream commit SHA, plus `latest`. The HelmReleases pin the SHA tag.
 - **Bumping an app:** change the pin in the private builder, synchronise its public pin, wait for the
   workflow, then set the same SHA as the image tag in `k8s/apps/<app>/helmrelease.yaml`.
-- **Pulling:** every pod of both apps has `imagePullSecrets: [ghcr-pull]`. ESO's
+- **Pulling:** every pod of the app has `imagePullSecrets: [ghcr-pull]`. ESO's
   `ClusterExternalSecret` (`k8s/secrets/ghcr-pull.yaml`) creates that `dockerconfigjson` in every
-  namespace labelled `artzima.io/ghcr-pull: "true"` (alexandria, skyjo) from Infisical
+  namespace labelled `artzima.io/ghcr-pull: "true"` (skyjo) from Infisical
   `/k8s/ghcr` (a classic PAT with only `read:packages`;
   [manual steps §7](docs/manual-steps.md#7-private-images-ghcr-pat-and-pull-secret)).
   If you add a namespace that uses these images, give it that label.
 - Details and local builds: [`images/README.md`](images/README.md). Why private GHCR, and the
   fully in-cluster alternative: [decisions](docs/decisions.md#private-app-images-on-ghcr).
 
-### Alexandria library and Skyjo model storage
+### Skyjo model storage
 
-- **Alexandria starts with an empty library.** The server (`alexandria-mcp`) refuses to start
-  without an initialized library, and the upstream image has no CLI. So the pod's `init-library`
-  initContainer (image `alexandria-cli`, upstream's release binary of the same commit) runs
-  `alexandria init /srv/alexandria`, but only if `/srv/alexandria/.alexandria` doesn't exist.
-  `init` refuses to overwrite an existing library, and the guard makes the pod restartable.
-  It writes the default `.alexandria/config.toml` (in-process **fastembed** embedder) and the tier
-  folders on the PVC (`/volume1/Artzima/k8s/alexandria/alexandria-library`). Nothing to do by
-  hand; check with `kubectl -n alexandria logs deploy/alexandria-mcp -c init-library`
-  ("Initialized Alexandria library at /srv/alexandria" the first time, "library exists" after
-  that). Another embedder: [manual steps §8](docs/manual-steps.md#8-alexandria-secrets-library-first-login-embedder).
-  To start over: delete the PVC's contents on the NAS (or the PVC plus its folder; the class is
-  `Retain`) and restart the pod.
 - **Skyjo is stateless.** The weights come from source control: DevArtech/skynet keeps them
   in **Git LFS** (`runs/muzero_baseline/checkpoints/checkpoint.pt`,
   `runs/muzero_belief/checkpoints/checkpoint.pt`, ~0.4 GB together).
@@ -440,8 +425,7 @@ itself always runs untagged; install on a native/untagged port.
 | kube-prometheus-stack chart | 93.9.0 |
 | tailscale-operator chart | 1.104.7 |
 | bjw-s app-template | 5.3.0 |
-| App images: upstream pins | alexandria `d4834470` (= v0.1.2; CLI = the v0.1.2 release binary, sha256 `15daaa8e…`), skynet `e62a825d` (= main, weights via Git LFS) |
-| alexandria-cli image | debian:trixie-slim (the release binary needs glibc ≥ 2.39) |
+| App images: upstream pins | skynet `e62a825d` (= main, weights via Git LFS) |
 | skyjo image | python:3.12-slim-bookworm, node:22-bookworm-slim, torch 2.15.0+cpu, fastapi 0.165.0, uvicorn 0.54.0, numpy 2.5.5 |
 | GitHub Actions | checkout v7.0.1, setup-buildx v4.4.1, login v4.8.0, metadata v6.2.0, build-push v7.4.0 |
 | Linters / guards | hadolint 2.15.1, actionlint 1.7.12, shellcheck 0.11.0, gitleaks 8.30.1 |

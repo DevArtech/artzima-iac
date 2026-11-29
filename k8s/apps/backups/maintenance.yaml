@@ -39,7 +39,7 @@ spec:
               env:
                 - name: REPOS
                   value: vaultwarden/vaultwarden-data paperless/paperless-media paperless/paperless-data
-                    paperless/paperless-export alexandria/alexandria-library monitoring/kube-prometheus-stack-grafana
+                    paperless/paperless-export monitoring/kube-prometheus-stack-grafana
                     media/sonarr media/radarr media/lidarr media/prowlarr media/bazarr
                     media/qbittorrent media/seerr media/sabnzbd
                 - name: BASE
@@ -115,7 +115,7 @@ spec:
               env:
                 - name: REPOS
                   value: vaultwarden/vaultwarden-data paperless/paperless-media paperless/paperless-data
-                    paperless/paperless-export alexandria/alexandria-library monitoring/kube-prometheus-stack-grafana
+                    paperless/paperless-export monitoring/kube-prometheus-stack-grafana
                     media/sonarr media/radarr media/lidarr media/prowlarr media/bazarr
                     media/qbittorrent media/seerr media/sabnzbd
                 - name: BASE

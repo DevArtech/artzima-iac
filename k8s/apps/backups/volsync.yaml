@@ -96,36 +96,13 @@ spec:
 apiVersion: volsync.backube/v1alpha1
 kind: ReplicationSource
 metadata:
-  name: alexandria-library-b2
-  namespace: alexandria
-spec:
-  paused: false
-  sourcePVC: alexandria-library
-  trigger:
-    schedule: 21 1 * * *
-  restic:
-    repository: alexandria-library-restic
-    copyMethod: Direct
-    pruneIntervalDays: 3650
-    cacheCapacity: 2Gi
-    cacheStorageClassName: nfs-artnas
-    cacheAccessModes:
-      - ReadWriteOnce
-    moverSecurityContext:
-      runAsUser: 10001
-      runAsGroup: 10001
-      fsGroup: 10001
----
-apiVersion: volsync.backube/v1alpha1
-kind: ReplicationSource
-metadata:
   name: kube-prometheus-stack-grafana-b2
   namespace: monitoring
 spec:
   paused: false
   sourcePVC: kube-prometheus-stack-grafana
   trigger:
-    schedule: 28 1 * * *
+    schedule: 21 1 * * *
   restic:
     repository: kube-prometheus-stack-grafana-restic
     copyMethod: Direct

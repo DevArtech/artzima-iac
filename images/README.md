@@ -2,58 +2,13 @@
 
 Build definitions for the operator's own app images. Run the workflow template
 `private-builder/images.yml` in a separate **private builder repository**, not this public repository. The app repos
-are never modified: Alexandria builds from its own Dockerfiles, and Skyjo is cloned at a pinned commit.
+are never modified: Skyjo is cloned at a pinned commit. (Alexandria's image definitions were removed 2026-11-28; `git revert` brings them back.)
 
 | Image | Source | Pin file |
 |---|---|---|
-| `ghcr.io/devartech/alexandria-mcp` | `github.com/DevArtech/alexandria` → `Dockerfile` | `alexandria/upstream.env` |
-| `ghcr.io/devartech/alexandria-oauth-proxy` | same repo → `proxy/Dockerfile` | `alexandria/upstream.env` |
-| `ghcr.io/devartech/alexandria-cli` | `alexandria-cli/Dockerfile`: upstream's **release binary** `alexandria` (for `alexandria init`) | `alexandria/upstream.env` (`UPSTREAM_CLI_VERSION`, `UPSTREAM_CLI_SHA256`) |
 | `ghcr.io/devartech/skyjo` | `skyjo/Dockerfile`, which clones `github.com/DevArtech/skynet` **with its Git LFS weights** | `skyjo/upstream.env` |
 
 Tags are the resolved upstream **commit SHA** (40 hex characters) plus `latest`, on `linux/amd64`.
-
-## alexandria/
-
-There is no Dockerfile here on purpose. CI uses the upstream repository at the pinned SHA as a
-**git build context**, which is the same as:
-
-```bash
-ref=$(sed -n 's/^UPSTREAM_REF=//p' images/alexandria/upstream.env)
-docker buildx build --platform linux/amd64 -t alexandria-mcp:dev \
-  "https://github.com/DevArtech/alexandria.git#$ref"
-docker buildx build --platform linux/amd64 -t alexandria-oauth-proxy:dev \
-  "https://github.com/DevArtech/alexandria.git#$ref:proxy"
-```
-
-- `alexandria-mcp`: Rust, Debian slim runtime, **uid 10001**. Its CMD is
-  `--transport http --bind 0.0.0.0:8080 --library /srv/alexandria`, and it needs `ALEXANDRIA_MCP_TOKEN`.
-  It ships the in-process fastembed embedder, which downloads its ONNX model at first start, so the
-  HelmRelease sets `FASTEMBED_CACHE_DIR` to a PVC.
-- `alexandria-oauth-proxy`: Node 22, user `node` (**uid 1000**), `PORT` 8081,
-  `/health`, and `DATA_DIR` `/data`.
-
-## alexandria-cli/
-
-The server image has no CLI, and the server refuses to start without an initialized library. So
-this image carries upstream's release binary `alexandria`, which the Alexandria pod's
-`init-library` initContainer uses for `alexandria init` on an empty PVC.
-
-- **Download and verify:** it downloads `alexandria-<UPSTREAM_CLI_VERSION>-linux-x86_64.tar.gz` from
-  the GitHub release and checks it against `UPSTREAM_CLI_SHA256`, the same digest GitHub shows
-  for the asset.
-- **Pin check:** CI fails unless that release tag is the same commit as `UPSTREAM_REF`.
-- **Base and user:** runtime is `debian:trixie-slim`, because the binary needs glibc ≥ 2.39 and
-  libssl 3. It runs as **uid 10001**, like the server.
-
-```bash
-v=$(sed -n 's/^UPSTREAM_CLI_VERSION=//p' images/alexandria/upstream.env)
-s=$(sed -n 's/^UPSTREAM_CLI_SHA256=//p' images/alexandria/upstream.env)
-docker buildx build --platform linux/amd64 --build-arg ALEXANDRIA_CLI_VERSION="$v" \
-  --build-arg ALEXANDRIA_CLI_SHA256="$s" -t alexandria-cli:dev images/alexandria-cli
-```
-
-When bumping Alexandria, set `UPSTREAM_CLI_VERSION`/`_SHA256` to the release of the new ref.
 
 ## skyjo/
 

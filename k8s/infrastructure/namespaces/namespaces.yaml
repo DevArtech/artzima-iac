@@ -56,13 +56,6 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: alexandria
-  labels:
-    artzima.io/ghcr-pull: "true" # gets the ghcr-pull Secret (k8s/secrets/ghcr-pull.yaml)
----
-apiVersion: v1
-kind: Namespace
-metadata:
   name: skyjo
   labels:
     artzima.io/ghcr-pull: "true" # gets the ghcr-pull Secret (k8s/secrets/ghcr-pull.yaml)

@@ -519,7 +519,7 @@ delete it in the B2 web UI after 60 days (Object Lock keeps it 30 days anyway).
 
 1. Stop the apps that write to them:
    ```bash
-   for ns in vaultwarden paperless alexandria media; do
+   for ns in vaultwarden paperless media; do
      flux -n $ns suspend helmrelease --all
      kubectl -n $ns scale deploy --all --replicas 0      # CNPG pods are not Deployments: databases keep running
    done
@@ -540,7 +540,7 @@ delete it in the B2 web UI after 60 days (Object Lock keeps it 30 days anyway).
 3. Clean up and start the apps:
    ```bash
    kubectl delete -f /tmp/dr-restore.yaml && rm /tmp/dr-restore.yaml
-   for ns in vaultwarden paperless alexandria media; do
+   for ns in vaultwarden paperless media; do
      flux -n $ns resume helmrelease --all; kubectl -n $ns scale deploy --all --replicas 1
    done
    flux -n monitoring resume helmrelease kube-prometheus-stack
@@ -586,7 +586,7 @@ make verify
 - [ ] **Postgres:** both clusters healthy and archiving to `-dr1`
       (`kubectl -n vaultwarden get cluster vaultwarden-db -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")].status}'` → `True`).
 - [ ] **Apps:** a Vaultwarden item with an attachment opens and existing clients sync; Paperless
-      search works; Alexandria answers; Grafana dashboards present; the arrs keep their settings
+      search works; Grafana dashboards present; the arrs keep their settings
       and history; the wiring Job is green (Seerr: `curl -s https://seerr.<domain>/api/v1/settings/public` shows
       `"initialized":true`); Jellyfin libraries scanned.
 - [ ] **Public routes:** `https://<app>.<domain>` loads for every `/apps.yaml` entry; `https://vault.<domain>/admin` → 403.
