@@ -367,6 +367,7 @@ def arr(api: Api, kind: str, cfg: dict) -> None:
 # ---------------------------------------------------------------- adoption of existing rips
 OWNED_TAG = "owned-rip"
 VIDEO_TAG = "video"  # Prowlarr tag: Sonarr/Radarr apps and the indexers they may receive
+SEARCH_ONLY = "Search only"  # Prowlarr app profile: automatic + interactive search, no RSS
 MUSIC_TAG = "music-torrents"  # Prowlarr tag on the music-only torrent indexers (untagged Lidarr gets them)
 ID_IN_NAME = re.compile(r"[\[{](tmdb|tmdbid|tvdb|tvdbid|imdb|imdbid)-(tt\d+|\d+)[\]}]", re.I)
 TITLE_YEAR = re.compile(r"^(?P<title>.+?)[\s._-]*[(\[](?P<year>(?:19|20)\d{2})[)\]]")
@@ -523,6 +524,16 @@ def prowlarr_indexers(api: Api, definitions: dict[str, dict], app_profile: str =
     profiles = {p["name"]: p["id"] for p in api.get("/api/v1/appprofile")}
     if app_profile not in profiles:
         raise RuntimeError(f"Prowlarr has no app profile '{app_profile}' ({sorted(profiles)})")
+    # Search-only profile (no RSS): archive.org times out on the apps' empty-term "latest
+    # torrents" RSS poll (sorted by publicdate), and every timeout pushes Prowlarr's failure
+    # back-off further (initial failure 2026-11-26, disabled for hours, dropped out of Lidarr's
+    # sync). Targeted searches by title are fast, and RSS on an archive adds nothing for music.
+    if SEARCH_ONLY not in profiles:
+        std = next(p for p in api.get("/api/v1/appprofile") if p["name"] == app_profile)
+        api.post("/api/v1/appprofile", {**{k: v for k, v in std.items() if k != "id"},
+                                        "name": SEARCH_ONLY, "enableRss": False})
+        log(f"add  Prowlarr: app profile '{SEARCH_ONLY}' (no RSS)")
+        profiles = {p["name"]: p["id"] for p in api.get("/api/v1/appprofile")}
     schemas = {s.get("definitionName"): s for s in api.get("/api/v1/indexer/schema")}
     existing = {i.get("definitionName"): i for i in api.get("/api/v1/indexer")}
     changed = False
@@ -532,7 +543,7 @@ def prowlarr_indexers(api: Api, definitions: dict[str, dict], app_profile: str =
         cur = existing.get(d)
         item = json.loads(json.dumps(cur or schemas[d]))
         base = next((f for f in item["fields"] if f["name"] == "baseUrl"), None)
-        want = {"enable": True, "appProfileId": profiles[app_profile],
+        want = {"enable": True, "appProfileId": profiles[opts.get("profile", app_profile)],
                 "tags": sorted(ensure_tag(papi, t) for t in opts.get("tags", [])),
                 "priority": opts.get("priority", 25)}
         diff = [k for k, v in want.items() if (sorted(item.get(k) or []) if k == "tags" else item.get(k)) != v]
@@ -1192,7 +1203,7 @@ def main() -> None:
     # The operator's choice of indexers (Prowlarr definitionName): only public ones without
     # an account belong in git. More are added by hand in Prowlarr and sync the same way.
     prowlarr_indexers(Api("Prowlarr", url["prowlarr"], {"X-Api-Key": keys["prowlarr"]}),
-                      {"internetarchive": {"tags": [VIDEO_TAG], "priority": 25},
+                      {"internetarchive": {"tags": [VIDEO_TAG], "priority": 25, "profile": SEARCH_ONLY},
                        # Free public torrent indexers for music the Usenet side lacks (indie bands):
                        # Lidarr only, tried after NZBGeek (priority 40 vs 25). Knaben is an aggregator
                        # (it carries The Pirate Bay's results); both answer without FlareSolverr.

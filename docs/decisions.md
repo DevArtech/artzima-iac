@@ -453,6 +453,11 @@ same files. Steps: [manual steps §10](manual-steps.md#10-media-stack-arr--qbitt
   qBittorrent behind Surfshark into the `music` category. **ClamAV does not scan them** (see
   *Malware protection* above): only the excluded file names apply. Scan imports by hand with
   `kubectl -n media exec deploy/sabnzbd -- /scripts/clamav-scan.py <folder>` after a torrent grab.
+  **Internet Archive uses the Prowlarr app profile "Search only" (no RSS).** archive.org's
+  empty-term "latest torrents" poll (sorted by publicdate, which the apps run every few minutes)
+  intermittently times out; each timeout lengthens Prowlarr's back-off until it flags the indexer
+  as failing for 6+ hours and the apps' test of it fails (2026-11-26..29). Title searches are fast
+  and still work; the profile is created and assigned by `wire.py` (`prowlarr_indexers`, key `profile`).
 - **FlareSolverr** is only needed for some Cloudflare-protected public indexers. It ships
   suspended (rendered and linted, not deployed), and enabling it is two edits.
 - **Existing rips: hardlinks, then "owned" titles.** The operator's existing rips must
