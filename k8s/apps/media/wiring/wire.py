@@ -25,7 +25,8 @@ Secrets from Infisical /k8s/media) and are never printed.
   3. Prowlarr: Sonarr + Radarr + Lidarr as applications (indexer sync); optional
      FlareSolverr indexer proxy (only if FLARESOLVERR_URL is set); the indexer
      "Internet Archive" (public, no account) and NZBGeek (Usenet, /k8s/media/NZBGEEK_API_KEY),
-     synced to the three apps
+     synced to the three apps; plus the free public torrent indexers Knaben and TorrentDownload
+     (music only: tag `music-torrents`, priority 40 after NZBGeek, synced to Lidarr alone)
   4. Bazarr: Sonarr + Radarr connection
   4b. UI logins: forms login on Sonarr/Radarr/Lidarr/Prowlarr/Bazarr = the Jellyfin admin
      login (checked by a test login / Bazarr's stored digest; written only on difference)
@@ -365,6 +366,8 @@ def arr(api: Api, kind: str, cfg: dict) -> None:
 
 # ---------------------------------------------------------------- adoption of existing rips
 OWNED_TAG = "owned-rip"
+VIDEO_TAG = "video"  # Prowlarr tag: Sonarr/Radarr apps and the indexers they may receive
+MUSIC_TAG = "music-torrents"  # Prowlarr tag on the music-only torrent indexers (untagged Lidarr gets them)
 ID_IN_NAME = re.compile(r"[\[{](tmdb|tmdbid|tvdb|tvdbid|imdb|imdbid)-(tt\d+|\d+)[\]}]", re.I)
 TITLE_YEAR = re.compile(r"^(?P<title>.+?)[\s._-]*[(\[](?P<year>(?:19|20)\d{2})[)\]]")
 
@@ -485,10 +488,14 @@ def adopt(api: Api, kind: str, root: str, owned_profile: str, import_unmapped: b
 def prowlarr(api: Api, apps: list[dict], flaresolverr: str) -> None:
     if not wait_for(api, "/api/v1/system/status"):
         return
+    # A tagged app only receives indexers that carry one of its tags; an untagged app receives
+    # all. Sonarr/Radarr carry VIDEO_TAG (NZBGeek, Internet Archive), Lidarr none: it gets those
+    # too, plus the music-only torrent indexers (MUSIC_TAG) that never reach Sonarr/Radarr.
+    video = ensure_tag(Api(api.name, api.base, api.headers, prefix="/api/v1"), VIDEO_TAG)
     for a in apps:
         upsert(api, "/api/v1/applications", a["impl"], a["impl"],
                {"prowlarrUrl": a["prowlarr_url"], "baseUrl": a["url"], "apiKey": a["key"]},
-               {"syncLevel": "fullSync"})
+               {"syncLevel": "fullSync", "tags": [] if a["impl"] == "Lidarr" else [video]})
     if not flaresolverr:
         log("skip Prowlarr: FlareSolverr (FLARESOLVERR_URL empty)")
         return
@@ -501,29 +508,34 @@ def prowlarr(api: Api, apps: list[dict], flaresolverr: str) -> None:
 
 
 @step("Prowlarr indexers")
-def prowlarr_indexers(api: Api, definitions: list[str], app_profile: str = "Standard") -> None:
+def prowlarr_indexers(api: Api, definitions: dict[str, dict], app_profile: str = "Standard") -> None:
     """Ensure the given Prowlarr indexer definitions exist and are enabled (public ones
     that need no account; the operator's choice, docs/decisions.md). Only ADDS/fixes these:
     indexers added by hand are never touched or removed. Every indexer is a "Cardigann"
     definition, so the schema is picked by definitionName, not by implementation
     (upsert() would take the first of 600+). Full Sync to Sonarr/Radarr/Lidarr (step
-    "Prowlarr") pushes each one into the apps whose categories it covers."""
+    "Prowlarr") pushes each one into the apps whose categories it covers.
+    `definitions` maps definitionName -> {"tags": [labels], "priority": n (lower = tried
+    first)}; see VIDEO_TAG / MUSIC_TAG for what the tags decide."""
     if not wait_for(api, "/api/v1/system/status"):
         return
+    papi = Api(api.name, api.base, api.headers, prefix="/api/v1")
     profiles = {p["name"]: p["id"] for p in api.get("/api/v1/appprofile")}
     if app_profile not in profiles:
         raise RuntimeError(f"Prowlarr has no app profile '{app_profile}' ({sorted(profiles)})")
     schemas = {s.get("definitionName"): s for s in api.get("/api/v1/indexer/schema")}
     existing = {i.get("definitionName"): i for i in api.get("/api/v1/indexer")}
     changed = False
-    for d in definitions:
+    for d, opts in definitions.items():
         if d not in schemas:
             raise RuntimeError(f"Prowlarr has no indexer definition '{d}' (renamed upstream?)")
         cur = existing.get(d)
         item = json.loads(json.dumps(cur or schemas[d]))
         base = next((f for f in item["fields"] if f["name"] == "baseUrl"), None)
-        want = {"enable": True, "appProfileId": profiles[app_profile]}
-        diff = [k for k, v in want.items() if item.get(k) != v]
+        want = {"enable": True, "appProfileId": profiles[app_profile],
+                "tags": sorted(ensure_tag(papi, t) for t in opts.get("tags", [])),
+                "priority": opts.get("priority", 25)}
+        diff = [k for k, v in want.items() if (sorted(item.get(k) or []) if k == "tags" else item.get(k)) != v]
         if base is not None and not base.get("value"):  # the definition's first (official) URL
             base["value"] = (item.get("indexerUrls") or [None])[0]
             diff.append("baseUrl")
@@ -573,7 +585,9 @@ def prowlarr_nzbgeek(api: Api, api_key: str, app_profile: str = "Standard") -> N
         raise RuntimeError(f"Prowlarr has no app profile '{app_profile}' ({sorted(profiles)})")
     if upsert(api, "/api/v1/indexer", "Newznab", "NZBGeek",
               {"baseUrl": "https://api.nzbgeek.info", "apiPath": "/api", "apiKey": api_key},
-              {"enable": True, "appProfileId": profiles[app_profile]}, preset="NZBgeek"):
+              {"enable": True, "appProfileId": profiles[app_profile], "priority": 25,
+               "tags": [ensure_tag(Api(api.name, api.base, api.headers, prefix="/api/v1"), VIDEO_TAG)]},
+              preset="NZBgeek"):
         api.post("/api/v1/command", {"name": "ApplicationIndexerSync"})
         log("upd  Prowlarr: indexer sync to the apps started")
 
@@ -1178,7 +1192,12 @@ def main() -> None:
     # The operator's choice of indexers (Prowlarr definitionName): only public ones without
     # an account belong in git. More are added by hand in Prowlarr and sync the same way.
     prowlarr_indexers(Api("Prowlarr", url["prowlarr"], {"X-Api-Key": keys["prowlarr"]}),
-                      ["internetarchive"])
+                      {"internetarchive": {"tags": [VIDEO_TAG], "priority": 25},
+                       # Free public torrent indexers for music the Usenet side lacks (indie bands):
+                       # Lidarr only, tried after NZBGeek (priority 40 vs 25). Knaben is an aggregator
+                       # (it carries The Pirate Bay's results); both answer without FlareSolverr.
+                       "Knaben": {"tags": [MUSIC_TAG], "priority": 40},
+                       "torrentdownload": {"tags": [MUSIC_TAG], "priority": 40}})
     prowlarr_nzbgeek(Api("Prowlarr", url["prowlarr"], {"X-Api-Key": keys["prowlarr"]}),
                      os.environ.get("NZBGEEK_API_KEY", "").strip())
     bazarr(Api("Bazarr", url["bazarr"], {"X-API-KEY": keys["bazarr"]}), {

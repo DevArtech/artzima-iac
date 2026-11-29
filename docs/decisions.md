@@ -440,6 +440,19 @@ same files. Steps: [manual steps §10](manual-steps.md#10-media-stack-arr--qbitt
     that merge exits with `Failed to insert migration records … migrations` (SQLite or
     Postgres alike). The seed-config init container therefore writes `mediaServerType: 4`
     (Seerr's own "not configured" default) next to the API key (`k8s/apps/media/wiring/seed.py`).
+- **Music torrent indexers: Lidarr only, after NZBGeek.** Indie bands are missing on Usenet, so
+  Prowlarr also has two free, public, account-less indexers, **Knaben** (an aggregator that carries
+  The Pirate Bay's results) and **TorrentDownload**, picked because they pass Prowlarr's test and
+  return seeded music from the cluster without FlareSolverr (1337x, LimeTorrents, KickassTorrents
+  and similar sites are Cloudflare-blocked or reset the TLS connection; The Pirate Bay
+  returns nothing for Lidarr's empty-query sync test, so Lidarr refuses it). They carry the Prowlarr
+  tag `music-torrents` and priority 40 (NZBGeek and Internet Archive: 25, lower = first). A tagged
+  Prowlarr app only receives indexers with one of its tags and an untagged one receives all, so
+  Sonarr and Radarr carry the tag `video` (as do NZBGeek and Internet Archive) and Lidarr none.
+  Indexers added by hand without a tag therefore reach Lidarr only. Torrents download through
+  qBittorrent behind Surfshark into the `music` category. **ClamAV does not scan them** (see
+  *Malware protection* above): only the excluded file names apply. Scan imports by hand with
+  `kubectl -n media exec deploy/sabnzbd -- /scripts/clamav-scan.py <folder>` after a torrent grab.
 - **FlareSolverr** is only needed for some Cloudflare-protected public indexers. It ships
   suspended (rendered and linted, not deployed), and enabling it is two edits.
 - **Existing rips: hardlinks, then "owned" titles.** The operator's existing rips must
