@@ -79,10 +79,10 @@ spec:
           image: *image
           args:
             - --no-check-update
-            - --config=/opt/adguardhome/conf/AdGuardHome.yaml
-            - --work-dir=/opt/adguardhome/work
-            - --host=0.0.0.0
-            - --port=3000
+            - -c
+            - /opt/adguardhome/conf/AdGuardHome.yaml # web address (3000) and DNS port (5353) come from this file
+            - -w
+            - /opt/adguardhome/work
           env:
             - { name: TZ, value: "${timezone}" }
           ports:
