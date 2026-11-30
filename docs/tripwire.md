@@ -56,7 +56,7 @@ identifiers, not secrets, and are shown; passwords, tokens and bodies are never 
 ## Self-test
 
 An optional Secret `test` (key `token`, created by hand in the tripwire namespace, never in git) makes an event
-carry `[TEST]` in its title and skip the 10-minute suppression. A test event carries the token as the SSH banner
+carry `[TEST]` in its title, skip the 10-minute suppression and go to HQ as `info` (recorded in HQ's notification log, no phone push). A test event carries the token as the SSH banner
 `SSH-2.0-selftest-<token>` or the HTTP header `X-Selftest: <token>`. Without the Secret, nothing can be
 marked as a test.
 

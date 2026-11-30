@@ -77,7 +77,7 @@ def handle(ev):
         name = f"{prefix}Tripwire: {TITLES[kind]} from {src}"
         summary = f"{when}. port {ev.get('port')}. {ev.get('detail', '')}".strip()
         key = f"tripwire:{cls}:{src}:{int(now // WINDOW)}" + (f":test{int(now * 1000)}" if test else "")
-    payload = {"source": "tripwire", "name": name, "severity": "warning", "key": key, "summary": summary,
+    payload = {"source": "tripwire", "name": name, "severity": "info" if test else "warning", "key": key, "summary": summary,
                "labels": {"from": src_label, "port": str(ev.get("port"))}}
     try:
         post(payload)
