@@ -422,6 +422,20 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
   NetworkPolicy you add to the cluster is now really enforced, so write it carefully. Undo / emergency off:
   `kubectl -n kube-system delete ds kube-network-policies` (takes effect at once, nothing else changes;
   [details](tripwire.md#the-egress-wall)).
+- [ ] **AdGuard Home (added 2026-11-29, built and tested, NOT in use):** an extra DNS resolver with ad blocking
+  ([adguard](adguard.md)). Nothing was pointed at it. The new steps, click by click:
+  1. Open `http://adguard` on any tailnet device. User `admin`; password in Infisical → project *main* →
+     `/operator` → `ADGUARD_PASSWORD` (copy to your password manager).
+  2. **Test on one device first:** a lab-LAN device (or a tailnet device that accepts the lab routes) → network
+     settings → DNS → manual → the lab's k8s API VIP (`.private/runtime/docs/addresses.md`), nothing else.
+     `nslookup doubleclick.net <VIP>` must answer `0.0.0.0`. Not from the workstation over WireGuard: the
+     Firewalla redirects port 53 on that path to itself ([why](adguard.md#limits-be-honest)).
+  3. *Query Log* shows what is blocked; to allow a site: *Query Log* → row → **Unblock**.
+  4. **Make it the default** only when happy: Firewalla app → the lab network → its DNS setting → the VIP
+     (or your router's DHCP DNS). Home (Xfinity-side) devices cannot reach the lab address at all.
+  5. **Roll back:** put the DNS setting back; delete the app by [the undo steps](adguard.md#roll-back-and-undo).
+  6. Browsers/phones with their own DNS bypass it: Android *Private DNS* → Off/Automatic, browser *Secure DNS*
+     → off, iCloud Private Relay → off ([list](adguard.md#dns-that-bypasses-it)).
 - [ ] **Next morning:** `make verify` → all `PASS`.
 
 Self-checks run by themselves from now on: the 1st of each month a restic repository is restored
@@ -434,8 +448,7 @@ queried. A `FAIL` alerts; the quarterly manual test is still worth doing ([backu
 
 - [ ] **VLANs:** not needed; the Firewalla already separates the lab. Only an option if a managed
   switch is added ([manual steps §5](manual-steps.md#5-later-vlans-only-with-a-managed-switch)).
-- [ ] **Pi-hole:** on hold (not in this repo yet). The Firewalla can hand it out as the lab's DNS
-  when it exists; the home side stays on the Xfinity's DNS ([manual steps §5](manual-steps.md#5-later-vlans-only-with-a-managed-switch)).
+- [ ] **Pi-hole:** replaced by AdGuard Home ([adguard](adguard.md), 2026-11-29; not yet the default). The Firewalla can hand it out as the lab's DNS; the home side stays on the Xfinity's DNS ([manual steps §5](manual-steps.md#5-later-vlans-only-with-a-managed-switch)).
 - [ ] **Major updates** from Renovate: read the changelog, approve on the Dependency Dashboard,
   merge after CI.
 - [ ] **Rotations:** Tailscale auth keys live 90 days and are re-minted by `make ids-apply` (only
