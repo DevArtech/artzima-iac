@@ -411,6 +411,12 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
   private [NAS plan](nas-plan.md). Delete by hand only what you no longer need, after the build is
   verified. `dump/` and `template/` are also used by the new Proxmox storage: remove old files there,
   never the folders. The rip sources (`media_existing_paths`) stay as long as you want the originals.
+- [ ] **Tripwire (optional, on since 2026-11-29):** decoy listeners and planted fake credentials that alert HQ when
+  touched ([tripwire](tripwire.md)). Alerts arrive as HQ notifications titled "Tripwire: ..." (same webhook as lab
+  alerts; pod log: `kubectl -n <tripwire name> logs ds/<tripwire name> -c decoy`). The list of what is planted, the bait addresses and the
+  undo steps are in `~/.local/share/hq-private/tripwire.md` (private, outside git); the mechanism and the generic
+  undo are in [tripwire](tripwire.md#undo). Nothing to do unless an alert arrives; a real one means: find the
+  source address, treat that machine as suspect.
 - [ ] **Next morning:** `make verify` → all `PASS`.
 
 Self-checks run by themselves from now on: the 1st of each month a restic repository is restored

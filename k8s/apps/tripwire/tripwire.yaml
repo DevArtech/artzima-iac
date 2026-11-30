@@ -1,0 +1,132 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${tripwire_name}
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# The one secret: HQ's lab webhook URL (same Infisical key Alertmanager uses). Mounted only into the notifier
+# container, never into the decoy.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: alert
+  namespace: ${tripwire_name}
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: infisical
+  target:
+    name: alert
+    creationPolicy: Owner
+  data:
+    - secretKey: url
+      remoteRef:
+        key: /k8s/alerts/WEBHOOK_URL
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ${tripwire_name}
+  namespace: ${tripwire_name}
+automountServiceAccountToken: false
+---
+# One decoy per node: with externalTrafficPolicy Local the connection's real source address survives, and
+# whichever node holds the k8s API VIP has a local pod.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: ${tripwire_name}
+  namespace: ${tripwire_name}
+spec:
+  selector:
+    matchLabels: { app: "${tripwire_name}" }
+  template:
+    metadata:
+      labels: { app: "${tripwire_name}" }
+    spec:
+      serviceAccountName: ${tripwire_name}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        # the listeners: no secrets, no API token, nothing writable
+        - name: decoy
+          image: docker.io/library/python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+          command: ["python", "-I", "-B", "/app/decoy.py", "2222:ssh", "4445:smb", "8080:http"]
+          ports:
+            - { name: ssh, containerPort: 2222 }
+            - { name: smb, containerPort: 4445 }
+            - { name: web, containerPort: 8080 }
+          resources:
+            requests: { cpu: 5m, memory: 24Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: code, mountPath: /app, readOnly: true }
+        # tells HQ; listens on 127.0.0.1 only
+        - name: notifier
+          image: docker.io/library/python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+          command: ["python", "-I", "-B", "/app/notifier.py"]
+          env:
+            - { name: IGNORE, value: "${tripwire_ignore}" }
+          resources:
+            requests: { cpu: 5m, memory: 24Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: code, mountPath: /app, readOnly: true }
+            - { name: alert, mountPath: /secrets, readOnly: true }
+            - { name: test, mountPath: /test, readOnly: true }
+      volumes:
+        - name: code
+          configMap: { name: code }
+        - name: alert
+          secret: { secretName: alert }
+        - name: test # optional self-test marker, created by hand (docs/tripwire.md)
+          secret: { secretName: test, optional: true }
+---
+# LAN only, like nas-alert-relay: the k8s API VIP (Service externalIPs), no Traefik route, no tunnel,
+# no tailnet publication. Local keeps the client's source address.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ${tripwire_name}
+  namespace: ${tripwire_name}
+spec:
+  type: ClusterIP
+  externalIPs: ["${k8s_api_vip}"]
+  externalTrafficPolicy: Local
+  selector: { app: "${tripwire_name}" }
+  ports:
+    - { name: ssh, port: 22, targetPort: ssh }
+    - { name: smb, port: 445, targetPort: smb }
+    - { name: web, port: 8080, targetPort: web }
+---
+# Declared egress policy: DNS and the alert path only. NOTE: the cluster's CNI (flannel) does not enforce
+# NetworkPolicy, so today this is documentation that starts working if an enforcing CNI is ever added.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-alert-only
+  namespace: ${tripwire_name}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: tailscale } }

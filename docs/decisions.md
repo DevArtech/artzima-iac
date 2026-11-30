@@ -948,3 +948,18 @@ Runbook: [disaster recovery](disaster-recovery.md).
   recovery into a scratch cluster) and alerts to ONE webhook, so Headquarters can be the single
   inbox later.
 
+
+## Tripwire instead of a honeypot (2026-11-29)
+
+- **Decision:** a quiet internal tripwire (decoy listeners on the lab LAN plus planted canary credentials), not a
+  public honeypot. The home has no open ports and only the app names are in certificate logs, so a public
+  honeypot would only invite traffic that does not exist today. The realistic threat is something already
+  inside, and a tripwire sees exactly that with almost no false positives. See [tripwire](tripwire.md).
+- **Tool:** about 150 lines of stdlib Python on the python image the cluster already runs (pinned by digest),
+  chosen over OpenCanary/Cowrie: no new image to trust, no emulation code that parses attacker input, and the
+  decoy needs no credentials. A medium-interaction honeypot (real SSH key exchange, to see which key was
+  offered) would catch more but adds a large attack surface for little gain here.
+- **Alert path:** HQ's existing lab webhook; the generic `{source,name,key,...}` format was already supported, so
+  HQ did not change.
+- **Known gap:** NetworkPolicy is not enforced (flannel). Containment relies on a locked-down pod with no
+  credentials in the decoy container; enforced egress would need a policy-capable CNI, a separate decision.

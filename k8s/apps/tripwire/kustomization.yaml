@@ -1,0 +1,14 @@
+# tripwire: a quiet internal alarm (docs/tripwire.md). Fake SSH/SMB/web listeners on the lab LAN that
+# alert HQ when anything touches them. Names, namespace and the ignore list are private
+# (cluster-vars: tripwire_name, tripwire_ignore), so this public folder describes the mechanism only.
+# Remove: drop this folder and its line in ../artzima/kustomization.yaml (Flux prunes everything).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - tripwire.yaml
+configMapGenerator:
+  - name: code
+    namespace: ${tripwire_name}
+    files:
+      - decoy.py
+      - notifier.py

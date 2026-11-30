@@ -23,6 +23,7 @@ from USB installs through to running apps:
 | Publishing every app (one Traefik behind one Cloudflare Tunnel) | `/apps.yaml` → generated Traefik routes + OpenTofu (cloudflare/cloudflare) + cloudflared in k8s | `apps.yaml`, `tofu/cloudflare/`, `k8s/apps/routes/`, `k8s/infrastructure/controllers/{traefik,cloudflared}.yaml` |
 | Secrets (none in git, not even encrypted) | **Infisical** → Ansible lookups, OpenTofu provider (ephemeral), External Secrets Operator | [`docs/secrets.md`](docs/secrets.md), `k8s/secrets/` |
 | Derived credentials (Tailscale auth keys, the cluster's Infisical identity) from five root credentials | OpenTofu (tailscale, infisical) + `make gen-secrets` | `tofu/bootstrap/`, `scripts/gen_secrets.py` |
+| Tripwire: decoy listeners on the lab LAN plus planted canary credentials; any touch alerts HQ, one per source per 10 min | Flux (DaemonSet), HQ's lab webhook | `k8s/apps/tripwire/`, [`docs/tripwire.md`](docs/tripwire.md) |
 | Gates and self-checks: preflight, confirmations, monthly restore tests, alerts to one webhook | make, CronJobs, Alertmanager | `scripts/preflight.py`, `scripts/verify.py`, `k8s/apps/backups/maintenance.yaml`, `k8s/infrastructure/configs/alerts.yaml` |
 | Public-repo guards, CI, dependency updates | gitleaks, `make lint` on every PR, Renovate | `.gitleaks.toml`, `.github/workflows/{ci,security}.yml`, `renovate.json` |
 | Things that can't be automated | Docs | [`docs/manual-steps.md`](docs/manual-steps.md) |
