@@ -996,3 +996,15 @@ Runbook: [disaster recovery](disaster-recovery.md).
   forwarding everything through the Firewalla (cannot be tested without touching it).
 - **Undo:** see [adguard](adguard.md#roll-back-and-undo): put DNS back, then delete the folder and its references.
 
+## AdGuard reachable from the home side: one DNS door on the Firewalla (2026-11-29)
+
+- **Decision:** six `iptables` rules on the Firewalla (script in its `post_main.d`, re-asserted by cron) forward
+  home-subnet UDP/TCP 53 sent to its WAN address to AdGuard, and allow only that flow plus replies through the forward
+  chain. Home devices opt in per device, with a second DNS as fallback. The household DNS was not changed.
+- **Why:** the home devices are on the Firewalla's WAN side behind NAT, so the lab address is unreachable by design.
+  Its own port-forward rejects the floating VIP (no MAC; pruned within a minute, tried). "Firewalla upstream =
+  AdGuard" would not reach home devices (they do not use its resolver). A relay box adds something to run.
+- **Cost:** a custom, non-app rule set on the Firewalla (survives reboot via its documented `post_main.d` and cron, not
+  visible in the app); the home subnet can reach DNS on the VIP, nothing else (proven: 6443/22/80/445 closed).
+  No per-device stats; Xfinity cannot push DNS by DHCP, so no household-wide switch yet.
+- **Undo:** `adguard-home-dns.sh off` on the Firewalla, then remove the script and cron fragment ([steps](adguard.md#home-side-access-2026-11-29)).

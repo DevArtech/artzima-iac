@@ -53,8 +53,8 @@ Ready; the arr apps, Paperless and Prometheus targets unaffected.
 ## Limits (be honest)
 
 - **Who can reach it.** Lab-LAN devices (same segment as the VIP) and tailnet devices that accept the lab
-  routes. Devices on the **home (Xfinity) side cannot** reach the lab address: that is the Firewalla's design.
-  Making them reach it needs a Firewalla/router change, which is yours to decide (not done).
+  routes. Devices on the **home (Xfinity) side cannot** reach the lab address
+  directly (NAT: that is the Firewalla's design). They use the [home-side door](#home-side-access-2026-11-29) instead.
 - **The Firewalla rewrites port 53.** Its DNS handling DNATs every port-53 packet that *crosses* it (lab LAN
   and VPN sources) to itself. So a query from the workstation over the WireGuard VPN, or any routed query,
   never reaches AdGuard (it looks like AdGuard "does not block"). Same-segment lab devices are not affected,
@@ -88,9 +88,41 @@ Ready; the arr apps, Paperless and Prometheus targets unaffected.
 Generic: in the DHCP settings of the router that serves the devices, set the DNS server to the VIP and
 renew leases. Only networks that can reach the VIP can use it (see Limits).
 
+#### Home-side access (2026-11-29)
+
+The home devices sit on the Xfinity network, the Firewalla's WAN side. They never see the lab address, so the
+Firewalla gets **one door**: its own home-side (WAN) address, port 53, UDP and TCP, is forwarded to AdGuard.
+Home devices use **the Firewalla's WAN address as their DNS server** (private values:
+`~/.local/share/hq-private/firewalla-backup-2026-11-29/README-adguard-home-dns.md`).
+
+- **What exists:** six iptables rules on the Firewalla (comment `adguard-home-dns`): a DNAT and two ACCEPTs per
+  protocol, restricted to the home subnet as source, the WAN address:53 as destination and the AdGuard address:53 as
+  target. Script `~/.firewalla/config/post_main.d/adguard-home-dns.sh` (idempotent; `off` removes the rules),
+  re-run every minute from a cron fragment and at start, so a Firewalla reload cannot silently drop it. No Firewalla
+  policy (rule id) was created or changed; the app's inbound block and the lab-to-home block still apply to everything else.
+- **Proven from the home side** (the admin PC's home NICs, not the VPN): `example.com` resolves over UDP and TCP,
+  `doubleclick.net` answers `0.0.0.0`; ports 6443, 22, 80 and 445 on the AdGuard address and on a node stay closed from
+  the home side (checked with a temporary host route via the Firewalla, removed again); household internet and the
+  policy list unchanged (diffed against the backup).
+- **Why not the Firewalla's own port-forward:** it only accepts targets it knows by MAC; the AdGuard address is a
+  floating VIP, so it pruned the rule within a minute (tried and removed). **Why not "Firewalla upstream = AdGuard":**
+  the home devices do not use the Firewalla's resolver (it only serves the lab network and VPN), so it would not
+  reach them. **Why not a relay box:** one more thing to run; the Firewalla already sits on both sides.
+- **Cost:** AdGuard sees the Firewalla/node address for every client (no per-device stats, as before). The door is
+  open to every device on the home subnet (DNS only). Xfinity gateways cannot hand out a custom DNS, so the
+  switch is **per device** (or later, a DHCP server you control), not household-wide.
+- **If the lab is down:** a device with only this DNS has no name resolution. So **always give a second DNS**:
+  the Xfinity gateway address (the usual `.1`) or `1.1.1.1`. Blocking is then best-effort (the OS may use either).
+  Test per device first; do not remove the second one.
+- **Undo (about 10 seconds):** on the Firewalla `bash ~/.firewalla/config/post_main.d/adguard-home-dns.sh off`, then
+  delete that script and `~/.firewalla/config/crontab/adguard-home-dns`, and remove its line from `crontab -e`.
+  Devices: set DNS back to automatic. Tested: `off` removes all six rules in under a second; `on` restores them.
+- **Security note:** this is not a port forward from the internet: the Xfinity gateway has no port forwards, and
+  the rules match only home-subnet sources arriving on the WAN port.
+
 #### Firewalla
 
-Nothing was changed on it. Facts verified read-only: it is the lab's gateway and DHCP, and its DNS handling
+Only the home-side door above was added; nothing else was changed on it. Facts verified read-only: it is the lab's gateway and DHCP, and its DNS handling
 DNATs port 53 from its networks to itself. Two ways, pick one:
 
 - **Per device (safest, reversible in seconds):** step 2 above on lab-LAN devices.

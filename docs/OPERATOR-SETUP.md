@@ -432,7 +432,14 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
      Firewalla redirects port 53 on that path to itself ([why](adguard.md#limits-be-honest)).
   3. *Query Log* shows what is blocked; to allow a site: *Query Log* → row → **Unblock**.
   4. **Make it the default** only when happy: Firewalla app → the lab network → its DNS setting → the VIP
-     (or your router's DHCP DNS). Home (Xfinity-side) devices cannot reach the lab address at all.
+     (or your router's DHCP DNS).
+  4a. **Home (Xfinity-side) devices, done 2026-11-29 and proven:** the Firewalla forwards its own home-side address,
+     port 53, to AdGuard ([how](adguard.md#home-side-access-2026-11-29)). Per device, never household-wide: set DNS
+     to the Firewalla's WAN address (`hq-private/firewalla-backup-2026-11-29/README-adguard-home-dns.md`) **and a
+     second DNS** (the Xfinity gateway or `1.1.1.1`) so the internet survives the lab being down. Check
+     `nslookup doubleclick.net <that address>` = `0.0.0.0`, browse for a day, then do the next device. The Xfinity
+     gateway cannot hand out DNS by DHCP, so a household-wide switch needs your own DHCP server (not done).
+     Undo: device DNS back to automatic; door off: [undo](adguard.md#home-side-access-2026-11-29).
   5. **Roll back:** put the DNS setting back; delete the app by [the undo steps](adguard.md#roll-back-and-undo).
   6. Browsers/phones with their own DNS bypass it: Android *Private DNS* → Off/Automatic, browser *Secure DNS*
      → off, iCloud Private Relay → off ([list](adguard.md#dns-that-bypasses-it)).
