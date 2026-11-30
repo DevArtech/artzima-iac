@@ -426,7 +426,7 @@ def render_volsync() -> str:
 # ---------------------------------------------------------------- maintenance + self-checks
 # Pinned images (Renovate bumps them; renovate.json regex manager "render.py images").
 RESTIC_IMAGE = "docker.io/restic/restic:0.20.0"
-KUBECTL_IMAGE = "docker.io/alpine/k8s:1.37.2"
+KUBECTL_IMAGE = "docker.io/alpine/k8s:1.37.3"
 BARMAN_IMAGE = "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0"  # = plugin v0.16.0
 SELF_CHECK = {"artzima.io/self-check": "true"}  # verify.py + the RestoreTestFailed alert
 
