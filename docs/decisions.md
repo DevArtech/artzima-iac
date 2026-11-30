@@ -961,5 +961,19 @@ Runbook: [disaster recovery](disaster-recovery.md).
   offered) would catch more but adds a large attack surface for little gain here.
 - **Alert path:** HQ's existing lab webhook; the generic `{source,name,key,...}` format was already supported, so
   HQ did not change.
-- **Known gap:** NetworkPolicy is not enforced (flannel). Containment relies on a locked-down pod with no
-  credentials in the decoy container; enforced egress would need a policy-capable CNI, a separate decision.
+- **Known gap (closed 2026-11-30, see below):** NetworkPolicy was not enforced (flannel).
+
+## Egress wall for the tripwire (2026-11-30)
+
+- **Decision:** run `kube-network-policies` (SIG Network, v1.1.3, NFQUEUE + nftables, digest-pinned, Flux-managed)
+  beside flannel to enforce NetworkPolicy, and tighten the tripwire policy to CoreDNS:53 + the hq-egress proxy pod:4800.
+- **Why this:** it does not replace or restart the CNI, needs no Talos change or reboot, only diverts pods that a
+  policy selects, and fails open (`--fail-open=true`), so a crash cannot take the network down. Alternatives:
+  replacing flannel with Cilium/Calico (invasive, interrupts cluster networking: ruled out); Canal/Calico
+  policy-only (more moving parts, a CNI-level change); moving the notifier out of the decoy pod (more parts and
+  still no wall). The tool has no namespace scoping or dry-run, so the existing flux-system policies were reviewed
+  first (all-egress, same-namespace/8080/9292 ingress: harmless) and the rollout was staged on one Flux-free node.
+- **Cost:** any new NetworkPolicy is now really enforced; Flux Services on port 80 are no longer reachable from other
+  namespaces (unused). The decoy and notifier share a network namespace, so the decoy also keeps the alert path.
+- **Undo:** `kubectl -n kube-system delete ds kube-network-policies` (instant, tested); permanent removal in
+  [tripwire](tripwire.md#the-egress-wall).

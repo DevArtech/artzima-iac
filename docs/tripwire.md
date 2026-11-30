@@ -43,15 +43,53 @@ identifiers, not secrets, and are shown; passwords, tokens and bodies are never 
 
 ## Limits (be honest about them)
 
-- **NetworkPolicy is not enforced here.** The cluster's CNI is plain flannel. `egress-alert-only` is declared
-  but does nothing today. The decoy is contained by other means instead: restricted Pod Security, non-root,
-  read-only root filesystem, no capabilities, no service-account token, no secrets in the decoy container, a
-  stdlib-only listener that executes nothing, tight resource limits. It *can* still open connections inside the
-  lab. Enforcing egress needs a policy-capable CNI (or kube-router in policy-only mode), which would also start
-  enforcing the existing `flux-system` policies; that is a separate, deliberate change.
+- **The wall is policy, not isolation.** The decoy and notifier share one pod network namespace, so the egress
+  wall (below) applies to both; the notifier needs the alert path, so the decoy has it too. A compromised decoy
+  could still POST to the HQ proxy port (4800, which answers 401 without the token). Other containment: restricted
+  Pod Security, non-root, read-only root filesystem, no capabilities, no service-account token, no secrets in the
+  decoy container, a stdlib-only listener that executes nothing, tight resource limits.
 - A canary only fires when someone *uses* it. Reading a file is not detected.
 - It only sees traffic that reaches the VIP; an attacker who never touches it is not caught. It is a tripwire,
   not a detector.
+
+## The egress wall
+
+flannel does not enforce NetworkPolicy, so `egress-alert-only` was only documentation. Since 2026-11-30 it is
+enforced by **kube-network-policies** (Kubernetes SIG Network, `sigs.k8s.io/kube-network-policies`, v1.1.3, image
+pinned by digest): `k8s/infrastructure/controllers/kube-network-policies.yaml`, a DaemonSet in `kube-system`
+managed by Flux. It runs *beside* flannel (no CNI change, no node or pod restarts, no Talos change): it adds its own
+nftables table and answers NFQUEUE verdicts for pods that at least one policy selects; other pods are not
+diverted. `--fail-open=true`: if the DaemonSet dies, traffic is accepted, so the failure mode is "wall down",
+never "network down". The Talos kernel already has NFQUEUE built in.
+
+The policy allows the decoy pod (and any pod in its namespace) to reach only CoreDNS pods on port 53 and the
+`hq-egress` Tailscale proxy pod on TCP 4800. Everything else times out: other pods, Service ClusterIPs, the API
+server, nodes, the LAN gateway, the internet. Ingress is not restricted (clients still reach 22/445/8080).
+
+**What else is now enforced.** The tool cannot be scoped to one namespace, so the three `flux-system` policies
+started working too. Reviewed beforehand: `allow-egress` allows all egress; ingress to Flux pods is allowed from
+Flux's own namespace, from any namespace on port 8080 (Prometheus scraping) and on 9292 for
+notification-controller (webhooks). Nothing else reaches Flux: only effect seen is that Flux Services on port 80
+are no longer reachable from outside `flux-system` (nothing uses that). Kubelet probes and root-owned node traffic
+bypass the queue. After rollout: all Kustomizations and HelmReleases Ready, Prometheus 42/42 targets up including
+Flux, Sonarr, Radarr, Seerr, Vaultwarden, Grafana, Jellyfin Service and the NAS alert relay answering as before.
+
+**Staged rollout used** (repeat for a new version): apply with `nodeSelector kubernetes.io/hostname: talos-2` (no
+Flux pods there), prove the wall from a scratch pod in the tripwire namespace, then all nodes and re-check Flux and apps.
+
+**Proof run (scratch pod in the tripwire namespace, from each node):** DNS resolved; hq-egress:4800 open; TCP to
+another pod IP (same and other node), a Service ClusterIP, the API server ClusterIP and VIP:6443, all three node IPs
+(kubelet 10250, Talos 50000), the lab gateway (80, 53), CoreDNS pod port 9153 and 1.1.1.1:443 all timed out. A
+`[TEST]` event from the LAN to VIP:22 got the decoy's banner and reached HQ as info.
+
+**Undo the wall** (under a minute, tested): `kubectl -n kube-system delete ds kube-network-policies` removes
+enforcement immediately (policies stay in the cluster, unenforced as before; apps unaffected). Re-enable:
+`flux reconcile ks infra-controllers` (or `kubectl apply -f k8s/infrastructure/controllers/kube-network-policies.yaml`).
+Permanent: delete that file and its line in `k8s/infrastructure/controllers/kustomization.yaml`, push.
+Note: a Flux-managed delete is reverted by Flux unless you also suspend `infra-controllers` or push the removal.
+
+**Caveats.** New pods can bypass the queue for a moment until the enforcer learns their IP (upstream issue; NRI
+mitigates it). A new NetworkPolicy anywhere is now real: test it. Upgrades: bump the tag and digest, stage on one node.
 
 ## Self-test
 
@@ -69,6 +107,7 @@ marked as a test.
 
 ## Undo
 
+0. The egress wall is separate: see [Undo the wall](#the-egress-wall); it can stay when the tripwire is removed.
 1. Delete `k8s/apps/tripwire/` and its line in `k8s/apps/artzima/kustomization.yaml`, push; Flux prunes the
    namespace, pods, Service and ExternalSecret. (Or `flux suspend kustomization apps` and delete the namespace
    by hand to stop it immediately.)

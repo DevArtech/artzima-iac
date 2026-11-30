@@ -417,6 +417,11 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
   undo steps are in `~/.local/share/hq-private/tripwire.md` (private, outside git); the mechanism and the generic
   undo are in [tripwire](tripwire.md#undo). Nothing to do unless an alert arrives; a real one means: find the
   source address, treat that machine as suspect.
+  **Egress wall (since 2026-11-30):** the decoy cannot reach anything but DNS and the HQ alert proxy. This is
+  enforced by `kube-network-policies` (kube-system DaemonSet beside flannel). Rule for the future: any
+  NetworkPolicy you add to the cluster is now really enforced, so write it carefully. Undo / emergency off:
+  `kubectl -n kube-system delete ds kube-network-policies` (takes effect at once, nothing else changes;
+  [details](tripwire.md#the-egress-wall)).
 - [ ] **Next morning:** `make verify` → all `PASS`.
 
 Self-checks run by themselves from now on: the 1st of each month a restic repository is restored

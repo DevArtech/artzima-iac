@@ -13,3 +13,4 @@ resources:
   - volsync.yaml # PVC off-site backups (restic -> B2)
   - kube-prometheus-stack.yaml
   - tailscale-operator.yaml
+  - kube-network-policies.yaml # NetworkPolicy enforcer beside flannel (docs/tripwire.md)

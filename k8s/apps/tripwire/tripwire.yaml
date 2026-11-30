@@ -114,8 +114,11 @@ spec:
     - { name: smb, port: 445, targetPort: smb }
     - { name: web, port: 8080, targetPort: web }
 ---
-# Declared egress policy: DNS and the alert path only. NOTE: the cluster's CNI (flannel) does not enforce
-# NetworkPolicy, so today this is documentation that starts working if an enforcing CNI is ever added.
+# Egress wall: DNS (CoreDNS pods) and the HQ alert proxy pod (hq-egress, port 4800), nothing else: no other
+# pod, no Service ClusterIP of anything else, not the API server, not a node, not the LAN. Enforced by the
+# kube-network-policies DaemonSet (k8s/infrastructure/controllers/kube-network-policies.yaml); flannel itself
+# does not enforce NetworkPolicy. The decoy and notifier share one network namespace, so the wall applies to
+# both. No ingress policy: clients reach the decoy through the Service as before.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -127,6 +130,12 @@ spec:
   egress:
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
       ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
     - to:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: tailscale } }
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource: hq-egress
+              tailscale.com/parent-resource-ns: monitoring
+      ports: [{ port: 4800, protocol: TCP }]
