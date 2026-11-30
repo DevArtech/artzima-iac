@@ -92,3 +92,10 @@ metadata:
     # Movers here run as root (uid 0 in backups.yml) so they can read files of any
     # owner in those NAS folders; read-only use, docs/backups.md.
     volsync.backube/privileged-movers: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: adguard # AdGuard Home: extra LAN DNS resolver, web UI on the tailnet (k8s/apps/adguard)
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

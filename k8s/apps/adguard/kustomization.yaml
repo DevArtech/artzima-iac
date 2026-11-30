@@ -1,0 +1,15 @@
+# AdGuard Home: an ADDITIONAL LAN DNS resolver with ad/tracker blocking (docs/adguard.md). Nothing points at it
+# until the operator changes the router's or Firewalla's DNS. DNS on the k8s API VIP port 53 (LAN only), web UI
+# on the tailnet only. Secrets: k8s/secrets/adguard. Remove: drop this folder, its line in ../artzima/kustomization.yaml,
+# the namespace and the secrets line (docs/adguard.md "Undo").
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - adguard.yaml
+configMapGenerator:
+  - name: adguard-seed
+    namespace: adguard
+    files:
+      - AdGuardHome.yaml
+generatorOptions:
+  disableNameSuffixHash: true
