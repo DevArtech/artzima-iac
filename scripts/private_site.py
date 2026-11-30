@@ -132,10 +132,19 @@ def prepare():
     env = dict(os.environ, ARTZIMA_PRIVATE_RUNTIME="1")
     subprocess.run([sys.executable, "scripts/render.py"], cwd=RUNTIME, env=env,
                    check=True, stdout=subprocess.DEVNULL)
-    for name in ("k8s/apps/routes/routes.yaml", "k8s/apps/backups/volsync.yaml",
-                 "k8s/secrets/backups/restic.yaml", "k8s/apps/backups/maintenance.yaml"):
-        if (RUNTIME / name).read_bytes() != (ROOT / name).read_bytes():
-            raise SystemExit("Private generated app resources differ from public templates; parameterize them before deployment.")
+    differing = [name for name in ("k8s/apps/routes/routes.yaml", "k8s/apps/backups/volsync.yaml",
+                                   "k8s/secrets/backups/restic.yaml", "k8s/apps/backups/maintenance.yaml")
+                 if (RUNTIME / name).read_bytes() != (ROOT / name).read_bytes()]
+    if differing:
+        # Names only, never contents. Usual cause: the private site files list something the
+        # public example no longer has (e.g. a removed app's backup volume in backups.yml), or
+        # the reverse. Fix: make the private entries match the public example's structure.
+        raise SystemExit(
+            "Private generated app resources differ from public templates: " + ", ".join(differing)
+            + ".\nThe private site config (.private/site/ansible/group_vars/all/) lists apps, routes or "
+            "backup volumes that the public example does not (or lacks ones it has). Compare with "
+            "`diff ansible/group_vars/all/backups.yml .private/site/ansible/group_vars/all/backups.yml` "
+            "(and lab.yml), align the lists, then rerun `make private-prepare`.")
     # Printed operator documents use actual addresses, but stay in the private tree.
     import yaml
     example_net = yaml.safe_load((ROOT / "ansible/group_vars/all/network.yml").read_text())
