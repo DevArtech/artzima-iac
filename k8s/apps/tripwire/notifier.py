@@ -28,6 +28,7 @@ def read(path):
 
 URL = read("/secrets/url")
 TEST_TOKEN = read("/test/token")
+PUBLIC_PORT = {2222: 22, 4445: 445}  # container ports as the client sees them (Service ports)
 lock = threading.Lock()
 last = {}  # src -> time of the last alert sent
 hour = {"start": 0.0, "count": 0, "warned": False}
@@ -69,16 +70,17 @@ def handle(ev):
         if len(last) > 2048:
             for k in sorted(last, key=last.get)[:512]:
                 del last[k]
+    port = PUBLIC_PORT.get(ev.get("port"), ev.get("port"))
     when = datetime.fromtimestamp(float(ev.get("ts", now)), timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     prefix = "[TEST] " if test else ""
     if kind == "flood":
         name, summary, key = f"{prefix}Tripwire: touched by many sources", f"More than {PER_HOUR} sources this hour; the rest only in the pod log.", f"tripwire:flood:{int(now // 3600)}"
     else:
         name = f"{prefix}Tripwire: {TITLES[kind]} from {src}"
-        summary = f"{when}. port {ev.get('port')}. {ev.get('detail', '')}".strip()
+        summary = f"{when}. port {port}. {ev.get('detail', '')}".strip()
         key = f"tripwire:{cls}:{src}:{int(now // WINDOW)}" + (f":test{int(now * 1000)}" if test else "")
     payload = {"source": "tripwire", "name": name, "severity": "info" if test else "warning", "key": key, "summary": summary,
-               "labels": {"from": src_label, "port": str(ev.get("port"))}}
+               "labels": {"from": src_label, "port": str(port)}}
     try:
         post(payload)
         return "sent"
