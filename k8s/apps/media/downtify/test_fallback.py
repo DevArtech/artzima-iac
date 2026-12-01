@@ -97,6 +97,14 @@ class Paths(unittest.TestCase):
         open(os.path.join(self.root, "Poor Man's Poison", "Pressure Cracks.mp3"), "w").close()
         self.assertTrue(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks")))
         self.assertIsNone(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks - Live")))
+        self.assertIsNone(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks", "Live at the Fox")))
+
+    def test_album_folder_anywhere_counts_as_present(self):
+        d = os.path.join(self.root, "hey", "We're Starting to Look Like Each Other")
+        os.makedirs(d)
+        open(os.path.join(d, "Too Drunk to Drive.mp3"), "w").close()
+        w = fb.Want("wants", "hey, nothing", "Too Drunk to Drive", "We're Starting to Look Like Each Other")
+        self.assertTrue(self.lib.has_file_named(w))
 
     def test_never_overwrites(self):
         final = os.path.join(self.root, "a.opus")

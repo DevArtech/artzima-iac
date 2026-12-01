@@ -331,17 +331,35 @@ class Library:
         return real.startswith(self.root + os.sep)
 
     def has_file_named(self, want):
-        """A file under the artist's folder whose name contains the title (conservative)."""
-        folder = os.path.join(self.root, self.artist_folder(want))
+        """Conservative "already there" by file name: (a) a file under the artist's folder whose
+        name contains the title, or (b) anywhere in the library, a file named after the title
+        inside a folder named after the album (catches odd artist folders such as "hey" for
+        "hey, nothing"). A live want needs the live album's folder."""
         core = title_core(want.title)
-        if not core or not os.path.isdir(folder):
+        if not core:
             return None
         pattern = re.compile(r"(^| )" + re.escape(core) + r"( |\Z)")
-        for dirpath, _dirs, files in os.walk(folder):
-            for f in files:
-                stem, ext = os.path.splitext(f)
-                if ext.lower() in AUDIO_EXT and pattern.search(norm(stem.replace("_", " "))):
-                    return os.path.join(dirpath, f)
+        live = is_live(want.album)
+        album = norm(want.album)
+
+        def match(dirpath, f):
+            stem, ext = os.path.splitext(f)
+            return ext.lower() in AUDIO_EXT and pattern.search(norm(stem.replace("_", " ")))
+
+        folder = os.path.join(self.root, self.artist_folder(want))
+        if os.path.isdir(folder):
+            for dirpath, _dirs, files in os.walk(folder):
+                if live and album not in norm(os.path.basename(dirpath)):
+                    continue
+                for f in files:
+                    if match(dirpath, f):
+                        return os.path.join(dirpath, f)
+        if album:
+            for dirpath, _dirs, files in os.walk(self.root):
+                if norm(os.path.basename(dirpath)).startswith(album):
+                    for f in files:
+                        if match(dirpath, f):
+                            return os.path.join(dirpath, f)
         return None
 
     def target(self, want, song, ext):
@@ -372,9 +390,14 @@ def jellyfin_has(jf, want):
                                          "Recursive": "true", "Fields": "Path", "Limit": 50})
     if st != 200 or not isinstance(data, dict):
         return None
+    live = is_live(want.album)
     for item in data.get("Items") or []:
-        names = (item.get("Artists") or []) + [item.get("AlbumArtist") or ""]
-        if title_ok(want.title, item.get("Name")) and artist_ok(want.artist, names):
+        artists = item.get("Artists") or []
+        # "hey, nothing" may be split into ["hey", "nothing"] by tag readers: compare the joined list too.
+        names = artists + [item.get("AlbumArtist") or "", ", ".join(artists)]
+        if live and norm(item.get("Album")) != norm(want.album):
+            continue  # a studio copy does not stand in for a live recording
+        if title_ok(want.title, item.get("Name"), live) and artist_ok(want.artist, names):
             return True
     return False
 
