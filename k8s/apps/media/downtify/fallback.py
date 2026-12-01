@@ -69,6 +69,23 @@ def title_core(title):
     return norm(t)
 
 
+def title_base(title):
+    """The title without ANY version suffix: "(Demo)", "- Demo", "[Live]", "- Radio Edit"...
+    Used only to decide "already in the library": there, a false match only skips a song,
+    while a miss would add a duplicate."""
+    t = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", str(title or ""))
+    t = re.split(r"\s+-\s+", t)[0]
+    return norm(t)
+
+
+def want_is_live(want):
+    return is_live(want.album) or title_core(want.title).split()[-1:] == ["live"]
+
+
+def present_title(want_title, have_title):
+    return title_ok(want_title, have_title) or (title_base(want_title) and title_base(want_title) == title_base(have_title))
+
+
 def safe_part(text, limit=120):
     t = BAD_CHARS.sub("", str(text or ""))
     t = " ".join(t.split()).strip(" .")
@@ -335,22 +352,24 @@ class Library:
         name contains the title, or (b) anywhere in the library, a file named after the title
         inside a folder named after the album (catches odd artist folders such as "hey" for
         "hey, nothing"). A live want needs the live album's folder."""
-        core = title_core(want.title)
+        core = title_base(want.title)  # loose on purpose: a false match only skips a song
         if not core:
             return None
         pattern = re.compile(r"(^| )" + re.escape(core) + r"( |\Z)")
-        live = is_live(want.album)
+        live = want_is_live(want)
         album = norm(want.album)
 
         def match(dirpath, f):
             stem, ext = os.path.splitext(f)
-            return ext.lower() in AUDIO_EXT and pattern.search(norm(stem.replace("_", " ")))
+            name = norm(stem.replace("_", " "))
+            if ext.lower() not in AUDIO_EXT or not pattern.search(name):
+                return False
+            # a live want needs a live copy: the live album's folder, or "live" in the name
+            return not live or (album and album in norm(os.path.basename(dirpath))) or "live" in name.split()
 
         folder = os.path.join(self.root, self.artist_folder(want))
         if os.path.isdir(folder):
             for dirpath, _dirs, files in os.walk(folder):
-                if live and album not in norm(os.path.basename(dirpath)):
-                    continue
                 for f in files:
                     if match(dirpath, f):
                         return os.path.join(dirpath, f)
@@ -386,18 +405,19 @@ def jellyfin_has(jf, want):
     """True/False from Jellyfin's index, None if Jellyfin can't answer."""
     if jf is None:
         return None
-    st, data = jf.json("GET", "/Items", {"searchTerm": FEAT_DASH.sub("", want.title)[:60], "IncludeItemTypes": "Audio",
+    st, data = jf.json("GET", "/Items", {"searchTerm": title_base(want.title)[:60] or want.title[:60], "IncludeItemTypes": "Audio",
                                          "Recursive": "true", "Fields": "Path", "Limit": 50})
     if st != 200 or not isinstance(data, dict):
         return None
-    live = is_live(want.album)
+    live = want_is_live(want)
     for item in data.get("Items") or []:
         artists = item.get("Artists") or []
         # "hey, nothing" may be split into ["hey", "nothing"] by tag readers: compare the joined list too.
         names = artists + [item.get("AlbumArtist") or "", ", ".join(artists)]
-        if live and norm(item.get("Album")) != norm(want.album):
+        if live and not ((want.album and norm(item.get("Album")) == norm(want.album))
+                         or "live" in norm(item.get("Name")).split() or is_live(item.get("Album"))):
             continue  # a studio copy does not stand in for a live recording
-        if title_ok(want.title, item.get("Name"), live) and artist_ok(want.artist, names):
+        if present_title(want.title, item.get("Name")) and artist_ok(want.artist, names):
             return True
     return False
 
@@ -688,7 +708,7 @@ def main():
         save_json(state_path, state)
     if placed:
         st, _ = lidarr.json("POST", "/api/v1/command", body={
-            "name": "RescanFolders", "folders": sorted(lidarr_dirs), "addNewArtists": False, "filter": "All"})
+            "name": "RescanFolders", "folders": sorted(lidarr_dirs), "addNewArtists": False, "filter": "known"})
         log(f"Lidarr RescanFolders ({len(lidarr_dirs)} folders): HTTP {st}")
         if jf is not None:
             st, folders = jf.json("GET", "/Library/VirtualFolders")

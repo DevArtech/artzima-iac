@@ -99,6 +99,16 @@ class Paths(unittest.TestCase):
         self.assertIsNone(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks - Live")))
         self.assertIsNone(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks", "Live at the Fox")))
 
+    def test_version_suffix_does_not_hide_an_existing_copy(self):
+        d = os.path.join(self.root, "The Brudi Brothers", "Me More Cowboy Than You")
+        os.makedirs(d)
+        open(os.path.join(d, "Me More Cowboy Than You.mp3"), "w").close()
+        lib = fb.Library(self.root)
+        self.assertTrue(lib.has_file_named(fb.Want("wants", "The Brudi Brothers", "Me More Cowboy Than You - Demo")))
+        self.assertTrue(fb.present_title("Me More Cowboy Than You - Demo", "Me More Cowboy Than You"))
+        self.assertTrue(fb.present_title("Song (Radio Edit)", "Song"))
+        self.assertFalse(fb.present_title("Change", "Change Your Mind"))
+
     def test_album_folder_anywhere_counts_as_present(self):
         d = os.path.join(self.root, "hey", "We're Starting to Look Like Each Other")
         os.makedirs(d)
