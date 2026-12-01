@@ -110,6 +110,7 @@ Each key's `by:` (operator / generated / automation) and `generate:` recipe is i
 /k8s/vpn              |  Surfshark WireGuard (gluetun)
 /k8s/vaultwarden      |  Vaultwarden admin token hash, backup passphrase, optional SMTP
 /k8s/paperless        |  Paperless-ngx secret key + initial admin
+/k8s/gameroom         |  the Gameroom owner: username copy + scrypt hash (never the password)
 /k8s/backup          |   off-site backups: B2 backup + maintenance keys (tofu/backblaze), restic password
 /k8s/settings        /   the cluster's copy of PUBLIC_DOMAIN (make secrets-migrate-k8s keeps it equal)
 ```
@@ -181,6 +182,8 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 | `/k8s/media/QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` | `admin`, base64:24 | gen | ESO → `media/qbittorrent` |
 | `/k8s/media/JELLYFIN_API_KEY` | Jellyfin API key `artzima-iac`, created in Jellyfin and written here by `make jellyfin` (role `jellyfin_setup`); the wiring Job skips the Jellyfin connection while it is missing or empty | `make jellyfin` | ESO → `media/jellyfin-api` |
 | `/k8s/media/JELLYFIN_ADMIN_USER`, `JELLYFIN_ADMIN_PASSWORD` | the cluster's copies of `/operator/JELLYFIN_ADMIN_*` (`mirror_of`), rewritten by every `make jellyfin` when they differ; the wiring Job signs in to Seerr with them once (Seerr's setup) | `make jellyfin` | ESO → `media/jellyfin-admin` |
+| `/operator/GAMEROOM_OWNER_USERNAME`, `GAMEROOM_OWNER_PASSWORD` | the Gameroom owner login, **yours** (password manager) | you | nothing (the copies below are) |
+| `/k8s/gameroom/OWNER_USERNAME`, `OWNER_PASSWORD_HASH` | `copy-of:` the username; `gameroom-scrypt-of:` the password (`scrypt:ln=16,r=8,p=2:<salt>:<key>`), made **once**: to rotate, delete the key and rerun `make gen-secrets` ([gameroom](gameroom.md#rotate-the-owner-password-or-rename-the-owner)) | gen | ESO → `gameroom/gameroom` |
 | `/k8s/paperless/SECRET_KEY`, `ADMIN_USER`, `ADMIN_PASSWORD` | base64:48, `admin`, base64:24 (first start only) | gen | ESO → `paperless/paperless` |
 | `/k8s/backup/RESTIC_PASSWORD` | base64:48: every VolSync repo. **Keep a copy outside the lab** | gen | `<pvc>-restic` Secrets, `restic-maint` |
 

@@ -299,3 +299,26 @@ spec:
       runAsUser: 1000
       runAsGroup: 1000
       fsGroup: 1000
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: gameroom-b2
+  namespace: gameroom
+spec:
+  paused: false
+  sourcePVC: gameroom
+  trigger:
+    schedule: 0 11 * * *
+  restic:
+    repository: gameroom-restic
+    copyMethod: Direct
+    pruneIntervalDays: 3650
+    cacheCapacity: 2Gi
+    cacheStorageClassName: nfs-artnas
+    cacheAccessModes:
+      - ReadWriteOnce
+    moverSecurityContext:
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001

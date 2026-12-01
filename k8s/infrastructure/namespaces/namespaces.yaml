@@ -82,6 +82,13 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
+  name: gameroom # The Gameroom: public board-game site + its SQLite PVC (k8s/apps/gameroom)
+  labels:
+    artzima.io/ghcr-pull: "true" # gets the ghcr-pull Secret: private ghcr.io/devartech/the-gameroom
+---
+apiVersion: v1
+kind: Namespace
+metadata:
   name: volsync-system # VolSync controller
 ---
 apiVersion: v1

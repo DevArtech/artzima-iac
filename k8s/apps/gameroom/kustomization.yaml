@@ -1,0 +1,8 @@
+---
+# The Gameroom (public board-game site, /apps.yaml "gameroom"): the app (helmrelease.yaml) and its
+# wall (networkpolicy.yaml). Owner login: k8s/secrets/gameroom/. Guide: docs/gameroom.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - helmrelease.yaml
+  - networkpolicy.yaml

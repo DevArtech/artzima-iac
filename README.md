@@ -19,6 +19,7 @@ from USB installs through to running apps:
 | Recommendations per Jellyfin user (`recs`, cluster-internal, shown by Seerr): classic TMDb candidates from what you watch, favourite, **request** and watchlist, rated by a **local LLM** (llama.cpp + Qwen3-4B on CPU, `llm` LXC on host01), fused | Flux (Deployment + nightly CronJob), OpenTofu + Ansible (`make llm`) | `k8s/apps/recs/`, `ansible/roles/llm_server/` ([decisions](docs/decisions.md#recommendations-classic--local-ai-fused-2026-11-26)) |
 | Paperless-ngx (**tailnet only**: `http://paperless`) with Valkey, Tika, Gotenberg, CNPG Postgres; nightly `document_exporter` | Flux + app-template, CNPG, CronJob | `k8s/apps/paperless/` ([manual steps §13](docs/manual-steps.md#13-paperless-ngx)) |
 | Off-site backups to Backblaze B2: buckets + scoped keys (OpenTofu), Postgres WAL/base (CNPG Barman Cloud plugin), volumes (VolSync restic), PBS (S3 datastore), NAS media + personal shares (Backrest/restic **on the NAS**) | OpenTofu, Flux, Ansible | `tofu/backblaze/`, `k8s/apps/backups/`, [`docs/backups.md`](docs/backups.md) |
+| The Gameroom (`gameroom.<domain>`, **public, no Access**: its own accounts; starts closed until the owner opens it), private image from `DevArtech/the-gameroom`, SQLite on a backed-up PVC, egress wall | Flux + app-template | `k8s/apps/gameroom/` ([docs/gameroom.md](docs/gameroom.md)) |
 | Vaultwarden (`vault.<domain>`, never behind Access; `/admin` tailnet-only) on its own CNPG Postgres, nightly snapshot + encrypted NAS backup | Flux + app-template, CNPG, CronJob | `k8s/apps/vaultwarden/` ([manual steps §12](docs/manual-steps.md#12-vaultwarden)) |
 | Publishing every app (one Traefik behind one Cloudflare Tunnel) | `/apps.yaml` → generated Traefik routes + OpenTofu (cloudflare/cloudflare) + cloudflared in k8s | `apps.yaml`, `tofu/cloudflare/`, `k8s/apps/routes/`, `k8s/infrastructure/controllers/{traefik,cloudflared}.yaml` |
 | Secrets (none in git, not even encrypted) | **Infisical** → Ansible lookups, OpenTofu provider (ephemeral), External Secrets Operator | [`docs/secrets.md`](docs/secrets.md), `k8s/secrets/` |
@@ -162,8 +163,10 @@ MACs and installs onto the disk with the inventory serial. Every target also run
 
 ### Private images (GHCR)
 
-The only private image left is the patched Seerr (`ghcr.io/devartech/seerr`, built in the separate
-`artzima-images` repository). The `media` namespace is labelled `artzima.io/ghcr-pull: "true"`, and
+Two private images: the patched Seerr (`ghcr.io/devartech/seerr`, built in the separate
+`artzima-images` repository) and the Gameroom (`ghcr.io/devartech/the-gameroom`, built by the private
+game repo's own Actions; [gameroom](docs/gameroom.md)). The `media` and `gameroom` namespaces are
+labelled `artzima.io/ghcr-pull: "true"`, and
 ESO's `ClusterExternalSecret` (`k8s/secrets/ghcr-pull.yaml`) creates the `ghcr-pull`
 `dockerconfigjson` there from Infisical `/k8s/ghcr` (a classic PAT, `read:packages`;
 [manual steps §7](docs/manual-steps.md#7-private-images-ghcr-pat-and-pull-secret)).

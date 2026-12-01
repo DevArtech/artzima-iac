@@ -9,20 +9,36 @@ missing keys are created, each in the Infisical project that holds its folder (/
 the cluster's project, the rest = main; secrets.manifest.yaml `projects:`). Values are
 generated in memory and sent straight to
 Infisical; nothing is printed, logged or written to disk. Derived keys (Argon2id /
-bcrypt hashes of a generated login) read their source value from Infisical in memory.
+bcrypt/scrypt hashes, copies) read their source value from Infisical in memory.
 Confirmation: type "yes", or AUTO_APPROVE=1. G.A.R.T.H. may run this.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import secrets as rnd
 import sys
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from secrets_check import load_manifest  # noqa: E402
 from infisical_projects import project_id, project_of  # noqa: E402
+
+
+def _b64url(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode("ascii")
+
+
+def gameroom_scrypt(password: str, salt: bytes | None = None) -> str:
+    """The Gameroom's owner hash: scrypt:ln=16,r=8,p=2:<salt>:<key> (the-gameroom
+    docs/accounts.md "Hash format"): N=2^16, r=8, p=2, dkLen 32, 16 random salt bytes,
+    base64url without padding, password NFC + UTF-8. Test vector: scripts/test_gen_secrets.py."""
+    salt = rnd.token_bytes(16) if salt is None else salt
+    key = hashlib.scrypt(unicodedata.normalize("NFC", password).encode("utf-8"), salt=salt,
+                         n=2**16, r=8, p=2, dklen=32, maxmem=256 * 1024 * 1024)
+    return f"scrypt:ln=16,r=8,p=2:{_b64url(salt)}:{_b64url(key)}"
 
 
 def generate(spec: str, read_source) -> str:
@@ -36,6 +52,13 @@ def generate(spec: str, read_source) -> str:
         return arg
     if kind == "empty":
         return ""
+    if kind == "copy-of":
+        # A plain copy of a key in another folder or project (e.g. an /operator login the
+        # cluster needs). Created once like every generated key: a changed source is NOT
+        # followed (delete the copy and rerun; docs/secrets.md).
+        return read_source(arg)
+    if kind == "gameroom-scrypt-of":
+        return gameroom_scrypt(read_source(arg))
     if kind == "argon2id-of":
         from argon2 import PasswordHasher  # pinned in scripts/install-tools.sh
         # Vaultwarden's `vaultwarden hash` default ("bitwarden" preset): m=65540 KiB, t=3, p=4.

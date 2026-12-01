@@ -102,6 +102,12 @@
       "matchDepNames": ["opentofu/opentofu", "siderolabs/talos", "fluxcd/flux2", "kubernetes/kubernetes", "uv"],
       "groupName": "DR-mirrored tools (also update scripts/dr-tools.sh)",
       "automerge": false
+    },
+    {
+      "description": "The Gameroom (private GHCR package built by DevArtech/the-gameroom on every main push; tag <commit sha>@sha256:<digest>). Renovate CANNOT read it today (no GHCR token for the hosted app: the same 'no-result' as ghcr.io/devartech/seerr), so bumps are done by hand at a quiet time (docs/gameroom.md 'Update'). If Renovate ever gets a token: never automerge, because every restart ends the live games. Placed last so it beats the patch/digest rule.",
+      "matchPackageNames": ["ghcr.io/devartech/the-gameroom"],
+      "groupName": "the gameroom",
+      "automerge": false
     }
   ]
 }

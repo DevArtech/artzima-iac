@@ -988,3 +988,23 @@ the Firewalla redirects routed port-53 traffic to itself, so only same-segment l
 Removed: the app, namespace and secrets in the repo, and the Firewalla rules (script, cron fragment, six iptables
 rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the Infisical keys. Bring it back with
 `git revert` of the removal commit; the Firewalla door is the script from commit `23eb183`.
+
+## The Gameroom: public, its own accounts, no Access (2026-12-01)
+
+- **Decision:** publish the operator's board-game site at `gameroom.<domain>` through the tunnel with **no
+  Cloudflare Access**. The app (DevArtech/the-gameroom) now has its own accounts: one owner from the pod's
+  environment, enrollment and open/closed switches that start closed, the developer console owner-only (checked
+  per event, not by display name), per-IP/username sign-in backoff, socket and spectator caps, CSP. The first
+  investigation recommended Access with email codes because the app then had no accounts at all; the operator
+  chose the app's own sign-in once it existed, so friends need no email code.
+- **Image:** built by the game repo's own Actions into a private GHCR package (no new credential; the cluster's
+  `read:packages` PAT already reads it), pinned by `<sha>@sha256:<digest>`, bumped by hand at a quiet time:
+  every restart ends the live games, and Renovate cannot read private GHCR packages here.
+- **Owner secret:** the plain password stays in `/operator`; `make gen-secrets` derives the app's scrypt hash
+  once (new recipe `gameroom-scrypt-of:`, unit-tested against the app's test vector) and a username copy
+  (`copy-of:`), the same pattern as Vaultwarden's Argon2 token. Generated once because a changed hash signs
+  the owner out everywhere.
+- **State:** SQLite on an `nfs-artnas` PVC (Retain) with journal mode DELETE (NFSv3: no WAL), one replica,
+  one connection; nightly VolSync/restic to B2 at a quiet hour. Not CNPG: the app only speaks SQLite.
+- **Wall:** ingress only from Traefik, egress only DNS.
+- **Undo:** [gameroom](gameroom.md#undo).

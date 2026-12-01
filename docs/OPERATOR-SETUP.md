@@ -391,6 +391,11 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
 - [ ] **Paperless:** <http://paperless> over Tailscale, user `admin` / `/k8s/paperless/ADMIN_PASSWORD`;
   create the `hq` user and its **API token for Headquarters** (stored in HQ, not here)
   ([manual steps §13.2-13.3](manual-steps.md#132-first-login)).
+- [ ] **The Gameroom (since 2026-12-01):** your owner login is `/operator/GAMEROOM_OWNER_*` (yours; only a
+  copy of the username and a hash reach the cluster). Once: `make cf-plan cf-apply` (adds `gameroom.<domain>`:
+  one tunnel rule, one DNS record). Then sign in at `https://gameroom.<domain>`, **Front desk** → turn on
+  **Gameroom open** and **Enrollment open** ([gameroom](gameroom.md#first-start-open-the-gameroom)). It is public
+  with no Cloudflare Access: the app's sign-in is the gate.
 - [ ] **Grafana:** `https://grafana.<domain>` with your login (`/k8s/monitoring/GRAFANA_ADMIN_*`);
   the home dashboard is "artzima: overview", the rest in folders Hosts / Platform / Databases
   ([manual steps §15](manual-steps.md#15-grafana)).

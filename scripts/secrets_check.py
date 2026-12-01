@@ -93,7 +93,7 @@ def referenced() -> set[tuple[str, str]]:
     return refs
 
 
-GEN_SPEC = re.compile(r"^(hex:\d+|base64:\d+|literal:.+|empty|argon2id-of:/\S+|bcrypt-b64-of:/\S+)$")
+GEN_SPEC = re.compile(r"^(hex:\d+|base64:\d+|literal:.+|empty|argon2id-of:/\S+|bcrypt-b64-of:/\S+|copy-of:/\S+|gameroom-scrypt-of:/\S+)$")
 
 
 def check_specs(secrets: dict) -> list[str]:

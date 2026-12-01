@@ -1,0 +1,153 @@
+---
+# The Gameroom: the operator's multiplayer board-game site (private repo DevArtech/the-gameroom,
+# private image ghcr.io/devartech/the-gameroom built by that repo's own Actions). PUBLIC at
+# https://gameroom.<domain> through the tunnel (/apps.yaml "gameroom"), with NO Cloudflare Access:
+# the app's own accounts are the gate. It starts CLOSED (only the owner can sign in) until the
+# owner opens it in the front desk. Operator's guide, update and undo: docs/gameroom.md.
+#
+# ONE replica, Recreate: live games live in the server's memory (Socket.IO, no adapter), so a
+# second pod would split tables, and a rolling overlap would split a polling handshake. Every
+# restart or deploy ends the games in progress: bump the image only when /api/health reports
+# liveTables 0 and connectedSockets 0 (docs/gameroom.md "Update").
+#
+# State: /data/gameroom.db (SQLite: accounts, sessions, the open/closed switches) on an nfs-artnas
+# PVC (Retain), backed up nightly by VolSync (backups.yml). The NFS is v3: journal mode DELETE,
+# not WAL (WAL's shared memory does not work over NFS), and the app holds one connection.
+# Hardening: uid/gid 10001 (the image's user), no capabilities, read-only root filesystem, no
+# service-account token, egress wall + Traefik-only ingress (networkpolicy.yaml).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: gameroom
+  namespace: gameroom
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: app-template
+      version: "5.3.0"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptions:
+      imagePullSecrets:
+        - name: ghcr-pull # private ghcr.io/devartech/the-gameroom (k8s/secrets/ghcr-pull.yaml)
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001 # the image's `gameroom` user
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      gameroom:
+        replicas: 1 # in-memory games + one SQLite writer: never more than one
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/devartech/the-gameroom
+              # <game repo commit sha>@sha256:<digest> from the image workflow's job summary.
+              # Bumped by hand at a quiet time (Renovate cannot read the private package).
+              tag: fcf4ec2b2e54bd48d00574aded9568258e1d0bb3@sha256:9ccf96572a503117e6c9947d87680e7c21975c12640b732622150713bb3e792d
+            env:
+              TZ: ${timezone}
+              NODE_ENV: production
+              HOST: 0.0.0.0
+              PORT: "3001"
+              LOG_LEVEL: info
+              APP_ORIGIN: https://gameroom.${public_domain} # sockets from any other Origin are refused
+              # Behind cloudflared -> Traefik: take the client address from CF-Connecting-IP (rate
+              # limits, sign-in backoff). Only Traefik can reach the pod (networkpolicy.yaml).
+              APP_TRUST_PROXY: "true"
+              GAMEROOM_DB_PATH: /data/gameroom.db
+              GAMEROOM_DB_JOURNAL: delete # NFSv3: no WAL
+              GAMEROOM_IDLE_TABLE_MINUTES: "30" # app default, explicit: tables with nobody connected
+              GAMEROOM_MAX_SPECTATORS: "20" # app default, explicit
+              # The owner (re-seeded from these at every start). Username + scrypt HASH only; the
+              # password stays in Infisical /operator (k8s/secrets/gameroom/gameroom.yaml).
+              GAMEROOM_OWNER_USERNAME:
+                valueFrom:
+                  secretKeyRef:
+                    name: gameroom
+                    key: OWNER_USERNAME
+              GAMEROOM_OWNER_PASSWORD_HASH:
+                valueFrom:
+                  secretKeyRef:
+                    name: gameroom
+                    key: OWNER_PASSWORD_HASH
+              # GAMEROOM_DEV_ASK stays unset (off): no Claude chat in the cluster.
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health # public, no names; also reports liveTables/connectedSockets
+                    port: 3001
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 4
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 3001
+                  periodSeconds: 10
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 3001
+                  periodSeconds: 5
+                  failureThreshold: 24 # 2 min: migrations at boot on NFS
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true # only /data and /tmp are writable
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 50m
+                memory: 160Mi
+              limits:
+                memory: 768Mi # a leak or flood ends in an OOM restart of this pod, not a squeezed node
+    service:
+      app:
+        controller: gameroom
+        forceRename: gameroom # = the /apps.yaml entry's service
+        ports:
+          http:
+            port: 3001
+    persistence:
+      data: # /data/gameroom.db (PVC `gameroom`; NAS <k8s share>/gameroom/gameroom), VolSync -> B2 nightly
+        type: persistentVolumeClaim
+        storageClass: nfs-artnas # Retain: deleting the PVC never deletes the NAS folder
+        accessMode: ReadWriteOnce
+        size: 1Gi
+        globalMounts:
+          - path: /data
+      tmp:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 64Mi
+        globalMounts:
+          - path: /tmp

@@ -140,6 +140,24 @@ spec:
           port: 5055
 ---
 apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: public-gameroom
+  namespace: gameroom
+  labels:
+    app.kubernetes.io/managed-by: artzima-render
+    artzima.io/public-app: gameroom
+spec:
+  entryPoints:
+    - web
+  routes:
+    - kind: Rule
+      match: Host(`gameroom.${public_domain}`)
+      services:
+        - name: gameroom
+          port: 3001
+---
+apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
   name: public-jellyfin-deny

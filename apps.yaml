@@ -67,6 +67,13 @@ apps:
     service: seerr
     port: 5055
     setup_paths: [/setup, /api/v1/settings/initialize, /api/v1/auth/plex]
+  # The Gameroom (docs/gameroom.md): board games with friends, its OWN accounts (owner login from
+  # Infisical, sign-up only while the owner opens enrollment). NO Cloudflare Access on purpose: the
+  # app's sign-in is the gate, and it starts closed. One replica (games live in memory).
+  - name: gameroom
+    namespace: gameroom
+    service: gameroom
+    port: 3001
   # --- outside Kubernetes (Service + EndpointSlice in k8s/apps/external) ---
   # Jellyfin's wizard API is /Startup/* (the web wizard is a #/ route, never sent to the
   # server). `make jellyfin` runs it on the LXC against localhost.
