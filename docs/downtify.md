@@ -37,16 +37,20 @@ the results into the music library.
    - **Extra list (optional):** ConfigMap `downtify-fallback-wants`, key `wants.txt`, created by hand and **never
    in git** (your own list is personal). One song per line, `Title - Artist [album: Album]` (the Car Songs report
    format) or `Artist<TAB>Title<TAB>Album`; `#` starts a comment.
-3. **Already there?** It skips anything Jellyfin already has (same title and artist; a live recording only counts
-   if Jellyfin's copy is live too). It also skips any audio file whose name contains the title, either in the
-   artist's folder or in a folder named after the album anywhere in the library. The file-name check ignores
-   version tags such as "(Demo)" or "- Radio Edit". It errs toward skipping: a wrong "already there" only skips a
-   song, while a miss would add a duplicate. It also skips wants it placed before, and wants that failed
+3. **Already there, in any version?** Before anything is fetched, three checks must all say no:
+   - **Jellyfin** has no track with that title and artist;
+   - **Lidarr** has no track file of that artist with that title, on any album;
+   - the **file system** has no audio file named after the title in the artist's folder, or in a folder named
+     after the album anywhere in the library.
+
+   Version tags ("(Live)", "(Demo)", "- Radio Edit", remasters) are ignored, so a studio copy also covers a live
+   want. If Jellyfin or Lidarr doesn't answer, the song is **not** fetched (`UNSURE`). It errs toward skipping: a
+   wrong "already there" only skips a song, while a miss would add a duplicate. It also skips wants it placed before, and wants that failed
    `FALLBACK_MAX_ATTEMPTS` (3) times or within `FALLBACK_RETRY_DAYS` (7) (`state.json`).
 4. **Find the recording:** Deezer metadata through Downtify's Finder. The artist must match exactly and the title
    must match after dropping feat./remaster tags. The same album is preferred, and the album listing adds track
    number and year. If Deezer has nothing, YouTube Music search is tried. Lidarr wants and live-album wants
-   **must** match the same album, so a studio take never stands in for a live one. Tags use the library's
+   **must** match the same album, so a live want that is truly missing gets the live take. Tags use the library's
    spelling of the artist, so Jellyfin keeps one artist.
 5. **dry-run** prints the plan (`WOULD … <- match -> target path`) and changes nothing. **apply** handles at most
    `FALLBACK_LIMIT` (10) songs per run:
@@ -78,9 +82,10 @@ from the CronJob with `-o json`, add `args` to the container, and `kubectl apply
 `kubectl -n media create configmap downtify-fallback-wants --from-file=wants.txt=<your file> --dry-run=client -o yaml | kubectl apply -f -`.
 Flux doesn't own this ConfigMap, so it stays until you delete it.
 
-**The schedule** is **off** (`suspend: true`). To turn it on (daily 05:15 local time, at most 10 songs): set
-`suspend: false` in `k8s/apps/media/downtify-fallback.yaml` and push. Lidarr's monitored wanted list then feeds it
-automatically.
+**The schedule** is **on** since 2026-12-01: daily 05:15 local time, at most 10 songs, fed by Lidarr's
+monitored wanted list (albums whose own search failed at least 3 days ago). It is for **future** Lidarr failures:
+it never fetches anything the library already has in any version. Pause it: `suspend: true` in
+`k8s/apps/media/downtify-fallback.yaml`, push (or the kill switch below).
 
 ## Kill switch, limits, undo
 
@@ -136,15 +141,19 @@ something unexplained.
 
 ## First runs (2026-12-01)
 
-- **Lidarr's wanted list was empty:** all 45 Lidarr artists are *unmonitored*, so `wanted/missing?monitored=true`
-  returns nothing. Until artists/albums are monitored (and Lidarr's own search has failed for 3 days), only the
-  extra list feeds the fallback.
-- **Dry-run on the 67 "missing" lines of the Car Songs report** (61 distinct recordings): every one matched the
-  right recording on Deezer (5 "Live at the Fox" lines to the live takes). But the library already had **all 61**:
-  they were added on 2026-11-29 after the report was written. The final dry-run plans **0 downloads**.
-- **Proof run:** the one song the first presence check missed was downloaded and placed end to end, and Jellyfin
-  showed it with title, album, artist, year, track number and cover art (AAC, 96 kbps). It was a **duplicate** of a
-  copy already there under a slightly different title ("… - Demo"), so the run was **undone** with `--undo` (only
-  its own two files and folder removed). The presence check now ignores such version tags. That run also showed
-  the Lidarr rescan needs `filter: known` (fixed and checked: 201).
-- The schedule stays **suspended**.
+- **Lidarr's monitored wanted list was empty** (all 45 artists are unmonitored; 1,938 unmonitored items are out of
+  scope). Albums you monitor whose search keeps failing will feed it.
+- **No real wants, so a labelled proof test:** 5 well-known tracks by artists absent from the library, in a temporary
+  `downtify-fallback-wants`. The dry-run found all 5 absent (Jellyfin, Lidarr, file system) and matched them.
+  The real run, `--limit 3`, placed Fleetwood Mac "Dreams" and a-ha "Take on Me". Toto "Africa" failed once inside
+  Downtify (YouTube: "The page needs to be reloaded"; nothing written, attempt recorded) and placed fine on a retry.
+  Jellyfin showed all three with title, artist, album artist, album, year, track number and a JPEG cover, as
+  AAC ~128 kbps.
+- **No existing file touched:** a snapshot of all 810 library files (inode, size, mtime) before and after showed
+  only the 6 new files (3 songs and 3 covers).
+- **Then undone** with `--undo` (preview first). It removed exactly those 6 files and the 4 folders it created, and
+  forgot the wants. After a Jellyfin rescan the library was identical to the snapshot. The test ConfigMap was
+  deleted.
+- An earlier test set (the Car Songs report's "missing" lines) was dropped: those songs were already in the
+  library. One of them was briefly duplicated and undone. That led to the rule that **any** existing version
+  (live, demo, remaster) means "do not fetch".

@@ -23,7 +23,7 @@ data:
 # downtify-fallback-wants, key wants.txt; NOT in git), fetched through Downtify, copied into the
 # music library without ever overwriting, Lidarr + Jellyfin rescanned. Manifest, logs and state on
 # the NAS: data/downtify-fallback/ (outside media/, so no library sees it).
-# `suspend: true` = no schedule; run once by hand:
+# Daily since 2026-12-01 (proof clean). Pause: `suspend: true`. Run once by hand:
 #   kubectl -n media create job --from=cronjob/downtify-fallback downtify-fallback-manual-1
 apiVersion: batch/v1
 kind: CronJob
@@ -33,7 +33,7 @@ metadata:
   labels:
     app.kubernetes.io/name: downtify-fallback
 spec:
-  suspend: true
+  suspend: false
   schedule: "15 5 * * *" # quiet hour, after the nightly backups and recs
   timeZone: ${timezone}
   concurrencyPolicy: Forbid

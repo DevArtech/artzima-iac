@@ -1015,8 +1015,8 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
   find into the music library: [downtify](downtify.md).
 - **Why this shape:** Downtify gets **no** access to the library (staging emptyDir only), so a bug or a malicious
   page can't touch existing files. A separate, stdlib-only Job does the copy, with create-if-absent hard links
-  (never overwrite), a sha256 manifest with undo, a per-run limit, a ConfigMap kill switch and a suspended
-  schedule. Deezer metadata, not YouTube titles, decides what a file is called and tagged.
+  (never overwrite), a sha256 manifest with undo, a per-run limit, a ConfigMap kill switch and a daily
+  schedule that only acts on monitored Lidarr wants and skips anything the library has in any version. Deezer metadata, not YouTube titles, decides what a file is called and tagged.
 - **Security controls** (from the review in [downtify](downtify.md#security-review-2026-12-01-release-3140)): the
   built-in `admin`/`downtify` login is replaced by a guard sidecar before the pod is Ready; non-root, read-only
   root filesystem, no capabilities; an egress wall allowing only DNS, its own DB and TCP 443 to public IPv4 (written
