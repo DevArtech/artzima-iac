@@ -144,7 +144,13 @@ class Paths(unittest.TestCase):
             for e in ({"run": "R", "kind": "dir", "path": d}, {"run": "R", "kind": "file", "path": same, "sha256": h},
                       {"run": "R", "kind": "file", "path": changed, "sha256": h}):
                 f.write(json.dumps(e) + "\n")
+        with open(os.path.join(state, "state.json"), "w") as f:
+            json.dump({"k1": {"result": "placed", "label": "A - B"}, "k2": {"result": "present"}}, f)
+        with open(os.path.join(state, "manifest.jsonl"), "a") as f:
+            f.write(json.dumps({"run": "R", "kind": "file", "path": "/nonexistent", "sha256": "x", "key": "k1", "want": "A - B"}) + "\n")
         fb.undo(state, "R", apply=True)
+        with open(os.path.join(state, "state.json")) as f:
+            self.assertEqual(list(json.load(f)), ["k2"])
         self.assertFalse(os.path.exists(same))
         self.assertFalse(os.path.exists(d))
         self.assertTrue(os.path.exists(changed))

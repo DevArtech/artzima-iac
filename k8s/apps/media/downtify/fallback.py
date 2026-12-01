@@ -405,7 +405,8 @@ def jellyfin_has(jf, want):
     """True/False from Jellyfin's index, None if Jellyfin can't answer."""
     if jf is None:
         return None
-    st, data = jf.json("GET", "/Items", {"searchTerm": title_base(want.title)[:60] or want.title[:60], "IncludeItemTypes": "Audio",
+    term = re.split(r"\s+-\s+", re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", want.title))[0].strip() or want.title
+    st, data = jf.json("GET", "/Items", {"searchTerm": term[:60], "IncludeItemTypes": "Audio",
                                          "Recursive": "true", "Fields": "Path", "Limit": 50})
     if st != 200 or not isinstance(data, dict):
         return None
@@ -521,7 +522,19 @@ def undo(state_dir, run_id, apply):
                 print(("rmdir " if apply else "would rmdir ") + e["path"])
                 if apply:
                     os.rmdir(e["path"])
-    if not apply:
+    if apply:
+        # Forget the undone wants, so a later run may fetch them again (or skip them if present).
+        state_path = os.path.join(state_dir, "state.json")
+        state = load_json(state_path, {})
+        keys = {e.get("key") for e in entries if e.get("key")}
+        labels = {e.get("want") for e in entries if e.get("want")}
+        gone = [k for k, v in state.items() if k in keys or v.get("label") in labels]
+        for k in gone:
+            del state[k]
+        if gone:
+            save_json(state_path, state)
+            print(f"state.json: forgot {len(gone)} want(s)")
+    else:
         print("dry-run: add --apply to remove")
     return 0
 
@@ -680,7 +693,7 @@ def main():
             continue
         entries = [{"run": run_id, "kind": "dir", "path": d} for d in created]
         entries.append({"run": run_id, "kind": "file", "path": final, "sha256": sha, "size": size,
-                        "want": want.label(), "source": want.source, "song_id": song.get("song_id"),
+                        "want": want.label(), "key": want.key, "source": want.source, "song_id": song.get("song_id"),
                         "via": how, "time": dt.datetime.now(dt.timezone.utc).isoformat()})
         cover = os.path.join(os.path.dirname(final), "cover.jpg")
         if not any(os.path.exists(os.path.join(os.path.dirname(final), c)) for c in ("cover.jpg", "folder.jpg", "cover.png")):
