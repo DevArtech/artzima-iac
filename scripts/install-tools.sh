@@ -41,9 +41,9 @@ KUBECTL=v1.37.2
 # renovate: datasource=pypi depName=uv
 UV=0.13.9
 # renovate: datasource=pypi depName=ansible-core
-ANSIBLE_CORE=2.22.0
+ANSIBLE_CORE=2.22.1
 # renovate: datasource=pypi depName=ansible-lint
-ANSIBLE_LINT=26.11.0
+ANSIBLE_LINT=26.11.1
 # renovate: datasource=pypi depName=yamllint
 YAMLLINT=1.38.0
 # renovate: datasource=pypi depName=pyyaml
@@ -53,7 +53,7 @@ NETADDR=1.3.0
 # renovate: datasource=pypi depName=jmespath
 JMESPATH=1.1.0
 # renovate: datasource=pypi depName=reportlab
-REPORTLAB=5.1.1        # make dr-pdf: the PDF layout engine
+REPORTLAB=5.1.3        # make dr-pdf: the PDF layout engine
 # renovate: datasource=pypi depName=markdown-it-py
 MARKDOWN_IT_PY=4.3.0   # make dr-pdf: parses docs/disaster-recovery.md
 # renovate: datasource=pypi depName=pypdfium2
