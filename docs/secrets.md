@@ -110,7 +110,6 @@ Each key's `by:` (operator / generated / automation) and `generate:` recipe is i
 /k8s/vpn              |  Surfshark WireGuard (gluetun)
 /k8s/vaultwarden      |  Vaultwarden admin token hash, backup passphrase, optional SMTP
 /k8s/paperless        |  Paperless-ngx secret key + initial admin
-/k8s/adguard          |  AdGuard Home admin login (hash only)
 /k8s/backup          |   off-site backups: B2 backup + maintenance keys (tofu/backblaze), restic password
 /k8s/settings        /   the cluster's copy of PUBLIC_DOMAIN (make secrets-migrate-k8s keeps it equal)
 ```
@@ -168,7 +167,7 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 | `/ansible/NAS_BACKREST_USER`, `NAS_BACKREST_PASSWORD_BCRYPT` | `admin`; base64(bcrypt) of `/operator/BACKREST_PASSWORD` | gen | Backrest `auth` |
 | `/ansible/NAS_BACKUP_HEALTHCHECKS_URL` | optional dead-man switch `https://hc-ping.com/<ping-key>`; **empty** = off | gen (empty), you | Backrest plan hooks |
 | `/k8s/alerts/WEBHOOK_URL` | THE alert endpoint (https; Headquarters later); **empty** = alerts are not sent yet | gen (empty), you | ESO → `monitoring/alert-webhook` (Alertmanager); Ansible derives the NAS's URL from its path (same token, host = `nas-alert-relay` on the k8s API VIP) for Backrest hooks (`generic+http://…`) |
-| `/operator/VAULTWARDEN_ADMIN_PASSWORD`, `/operator/BACKREST_PASSWORD`, `/operator/ADGUARD_PASSWORD` | logins for **you** (password manager) | gen | nothing (their hashes are) |
+| `/operator/VAULTWARDEN_ADMIN_PASSWORD`, `/operator/BACKREST_PASSWORD` | logins for **you** (password manager) | gen | nothing (their hashes are) |
 | `/operator/JELLYFIN_ADMIN_USER`, `JELLYFIN_ADMIN_PASSWORD` | `devartech`, base64:24: Jellyfin's admin login for **you** | gen | `make jellyfin` (first-run wizard, then its API session) |
 | `/k8s/vaultwarden/ADMIN_TOKEN` | Argon2id PHC hash (m=65540, t=3, p=4) of `/operator/VAULTWARDEN_ADMIN_PASSWORD` | gen | ESO → `vaultwarden/vaultwarden` |
 | `/k8s/vaultwarden/BACKUP_PASSPHRASE` | base64:32. **Keep a copy outside Vaultwarden** | gen | nightly NAS backup (gpg) |
@@ -183,7 +182,6 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 | `/k8s/media/JELLYFIN_API_KEY` | Jellyfin API key `artzima-iac`, created in Jellyfin and written here by `make jellyfin` (role `jellyfin_setup`); the wiring Job skips the Jellyfin connection while it is missing or empty | `make jellyfin` | ESO → `media/jellyfin-api` |
 | `/k8s/media/JELLYFIN_ADMIN_USER`, `JELLYFIN_ADMIN_PASSWORD` | the cluster's copies of `/operator/JELLYFIN_ADMIN_*` (`mirror_of`), rewritten by every `make jellyfin` when they differ; the wiring Job signs in to Seerr with them once (Seerr's setup) | `make jellyfin` | ESO → `media/jellyfin-admin` |
 | `/k8s/paperless/SECRET_KEY`, `ADMIN_USER`, `ADMIN_PASSWORD` | base64:48, `admin`, base64:24 (first start only) | gen | ESO → `paperless/paperless` |
-| `/k8s/adguard/USER`, `PASSWORD_BCRYPT_B64` | `admin`; base64(bcrypt) of `/operator/ADGUARD_PASSWORD` | gen | ESO → `adguard/adguard` (init container only) |
 | `/k8s/backup/RESTIC_PASSWORD` | base64:48: every VolSync repo. **Keep a copy outside the lab** | gen | `<pvc>-restic` Secrets, `restic-maint` |
 
 Not in Infisical, on purpose:

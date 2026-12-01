@@ -13,4 +13,3 @@ resources:
   - ../monitoring # Grafana: admin login sync + dashboards as code
   - ../nas-alert-relay # LAN-only relay: Backrest on the NAS -> hq-egress -> HQ
   - ../tripwire # quiet internal alarm (docs/tripwire.md)
-  - ../adguard # additional LAN DNS resolver with ad blocking (docs/adguard.md)

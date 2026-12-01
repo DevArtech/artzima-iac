@@ -978,33 +978,13 @@ Runbook: [disaster recovery](disaster-recovery.md).
 - **Undo:** `kubectl -n kube-system delete ds kube-network-policies` (instant, tested); permanent removal in
   [tripwire](tripwire.md#the-egress-wall).
 
-## AdGuard Home as an additional resolver (2026-11-29)
+## AdGuard Home: tried and removed (2026-11-29 – 2026-12-01)
 
-- **Decision:** run AdGuard Home (official image, digest-pinned) as a Flux app, DNS on the k8s API VIP port 53
-  (LAN only), web UI tailnet only, config pre-seeded (no wizard), login generated in Infisical. It is an
-  *additional* resolver: the operator points devices at it himself, one at a time; nothing was changed on the
-  Firewalla, router or DHCP. It takes the slot of the earlier Pi-hole idea (on hold since 2026-11-23).
-- **Why this:** one small pod instead of two LXCs with a shared VIP and Unbound; same pattern as every other
-  app (Flux, ExternalSecret, NFS PVC, Tailscale annotation). Upstreams are encrypted (DoH/DoT) with DNSSEC.
-- **Address:** the cluster has no LoadBalancer provider, so a new pool IP would not be announced. The API VIP is,
-  and `externalIPs` on it is the repo's existing pattern (`tripwire`, `nas-alert-relay`). Cost: DNS shares the VIP.
-- **Trade-offs accepted:** client addresses are SNATed to a node address (no per-device stats, rate limit off);
-  one replica; the Firewalla DNATs routed port-53 traffic to itself, so only same-segment lab devices reach
-  AdGuard directly; home-side devices cannot reach the lab at all. A DaemonSet with `externalTrafficPolicy: Local`
-  would give real client addresses but needs per-node state: not worth it before the resolver is in daily use.
-- **Rejected:** hostPort or a tailnet-only resolver (does not serve the LAN); a Pi-hole LXC pair (more to run);
-  forwarding everything through the Firewalla (cannot be tested without touching it).
-- **Undo:** see [adguard](adguard.md#roll-back-and-undo): put DNS back, then delete the folder and its references.
-
-## AdGuard reachable from the home side: one DNS door on the Firewalla (2026-11-29)
-
-- **Decision:** six `iptables` rules on the Firewalla (script in its `post_main.d`, re-asserted by cron) forward
-  home-subnet UDP/TCP 53 sent to its WAN address to AdGuard, and allow only that flow plus replies through the forward
-  chain. Home devices opt in per device, with a second DNS as fallback. The household DNS was not changed.
-- **Why:** the home devices are on the Firewalla's WAN side behind NAT, so the lab address is unreachable by design.
-  Its own port-forward rejects the floating VIP (no MAC; pruned within a minute, tried). "Firewalla upstream =
-  AdGuard" would not reach home devices (they do not use its resolver). A relay box adds something to run.
-- **Cost:** a custom, non-app rule set on the Firewalla (survives reboot via its documented `post_main.d` and cron, not
-  visible in the app); the home subnet can reach DNS on the VIP, nothing else (proven: 6443/22/80/445 closed).
-  No per-device stats; Xfinity cannot push DNS by DHCP, so no household-wide switch yet.
-- **Undo:** `adguard-home-dns.sh off` on the Firewalla, then remove the script and cron fragment ([steps](adguard.md#home-side-access-2026-11-29)).
+AdGuard Home was added 2026-11-29 as an extra LAN resolver (Flux app, DNS on the k8s API VIP port 53, tailnet-only UI)
+plus one DNS door on the Firewalla so home-side devices could reach it, and removed 2026-12-01 at the operator's
+request: device-by-device DNS is not useful to him. What it taught: the Xfinity gateway cannot hand out DNS by DHCP, so
+a household-wide switch would need his own DHCP server; without that, every device has to be pointed at it by hand, and
+the Firewalla redirects routed port-53 traffic to itself, so only same-segment lab devices reach the VIP directly.
+Removed: the app, namespace and secrets in the repo, and the Firewalla rules (script, cron fragment, six iptables
+rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the Infisical keys. Bring it back with
+`git revert` of the removal commit; the Firewalla door is the script from commit `23eb183`.
