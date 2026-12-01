@@ -1008,3 +1008,23 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
   one connection; nightly VolSync/restic to B2 at a quiet hour. Not CNPG: the app only speaks SQLite.
 - **Wall:** ingress only from Traefik, egress only DNS.
 - **Undo:** [gameroom](gameroom.md#undo).
+
+## Downtify as Lidarr's fallback (2026-12-01)
+
+- **Decision:** run Downtify 3.14.0 (tailnet only) in `media`, plus a CronJob that files the songs Lidarr can't
+  find into the music library: [downtify](downtify.md).
+- **Why this shape:** Downtify gets **no** access to the library (staging emptyDir only), so a bug or a malicious
+  page can't touch existing files. A separate, stdlib-only Job does the copy, with create-if-absent hard links
+  (never overwrite), a sha256 manifest with undo, a per-run limit, a ConfigMap kill switch and a suspended
+  schedule. Deezer metadata, not YouTube titles, decides what a file is called and tagged.
+- **Security controls** (from the review in [downtify](downtify.md#security-review-2026-12-01-release-3140)): the
+  built-in `admin`/`downtify` login is replaced by a guard sidecar before the pod is Ready; non-root, read-only
+  root filesystem, no capabilities; an egress wall allowing only DNS, its own DB and TCP 443 to public IPv4 (written
+  as an allow-list of public blocks, because the public-repo guard rejects private literals; a lint test proves
+  it equals "all IPv4 minus private, CGNAT, loopback, link-local, multicast"); its own CNPG cluster and role, not
+  arr-db's.
+- **Image:** upstream's GHCR build pinned by digest rather than our own build in artzima-images: same author,
+  exact reviewed bytes, no extra CI to maintain (ours is not visible from the workstation).
+- **Cost/limits:** lossy (YouTube Music AAC/Opus, kept unconverted); against YouTube's terms (accepted by the
+  operator for his own library); Lidarr's wanted list only feeds it for **monitored** albums.
+- **Undo:** [downtify](downtify.md#kill-switch-limits-undo).
