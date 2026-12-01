@@ -235,11 +235,17 @@ def artist_ok(want_artist, artists):
     return any(norm(a) == w for a in (artists or []))
 
 
-def title_ok(want_title, cand_title):
+def is_live(album):
+    return "live" in norm(album).split()
+
+
+def title_ok(want_title, cand_title, live=False):
+    """Exact title after dropping feat./remaster tags. For a want on a live album, the
+    candidate's own "(Live)" / "- Live" suffix is allowed too."""
     w, c = title_core(want_title), title_core(cand_title)
-    if not w or w != c:
+    if not w:
         return False
-    return True
+    return w == c or (live and c == w + " live")
 
 
 def find_candidate(dtfy, want, log):
@@ -247,27 +253,43 @@ def find_candidate(dtfy, want, log):
     query = f"{want.artist} {FEAT_DASH.sub('', want.title)}"
     st, data = dtfy.json("GET", "/api/finder/search", {"query": query, "limit": 25}, timeout=60)
     songs = (data or {}).get("songs") or [] if st == 200 else []
-    hits = [s for s in songs if artist_ok(want.artist, s.get("artists")) and title_ok(want.title, s.get("name"))]
+    live = is_live(want.album)
+    hits = [s for s in songs if artist_ok(want.artist, s.get("artists")) and title_ok(want.title, s.get("name"), live)]
     if want.duration_s:
         hits = [s for s in hits if not s.get("duration") or abs(int(s["duration"]) - want.duration_s) <= 10]
     same_album = [s for s in hits if want.album and norm(s.get("album_name")) == norm(want.album)]
-    if want.source == "lidarr":
-        hits = same_album  # Lidarr wants that exact album
+    if want.source == "lidarr" or live:
+        hits = same_album  # Lidarr wants that exact album; a live recording is never a studio one
     pick = (same_album or hits or [None])[0]
     if pick:
-        song = album_track(dtfy, pick) or pick
+        song = own_artist_spelling(want, album_track(dtfy, pick) or pick)
         how = "deezer" + ("" if same_album else " (other album: " + str(pick.get("album_name")) + ")")
         return song, how
     st, data = dtfy.json("GET", "/api/songs/search", {"query": query}, timeout=60)
     rows = data if st == 200 and isinstance(data, list) else []
-    hits = [s for s in rows if artist_ok(want.artist, s.get("artists")) and title_ok(want.title, s.get("name"))]
+    hits = [s for s in rows if artist_ok(want.artist, s.get("artists")) and title_ok(want.title, s.get("name"), live)]
     same_album = [s for s in hits if want.album and norm(s.get("album_name")) == norm(want.album)]
-    if want.source == "lidarr":
+    if want.source == "lidarr" or live:
         hits = same_album
     pick = (same_album or hits or [None])[0]
     if pick:
-        return pick, "youtube-music" + ("" if same_album else " (other album: " + str(pick.get("album_name")) + ")")
+        return own_artist_spelling(want, pick), "youtube-music" + ("" if same_album else " (other album: " + str(pick.get("album_name")) + ")")
     return None, f"no exact artist+title match (deezer {len(songs)} rows, ytmusic {len(rows)} rows)"
+
+
+def own_artist_spelling(want, song):
+    """Tag with the library's spelling of the artist ("Poor Man's Poison", not Deezer's
+    "Poor Mans Poison") so Jellyfin and Lidarr keep one artist."""
+    song = dict(song)
+    w = norm(want.artist)
+    song["artists"] = [want.artist if norm(a) == w else a for a in song.get("artists") or []]
+    for key in ("album_artist", "album_artists"):
+        v = song.get(key)
+        if isinstance(v, str) and norm(v) == w:
+            song[key] = want.artist
+        elif isinstance(v, list):
+            song[key] = [want.artist if norm(a) == w else a for a in v]
+    return song
 
 
 def album_track(dtfy, song):
@@ -492,11 +514,15 @@ def main():
     log(f"run {run_id} mode={'APPLY' if mode_apply else 'dry-run'} limit={limit} min_age_days={min_age}")
 
     dtfy = Http(env("DOWNTIFY_URL", "http://downtify.media.svc.cluster.local:8000"), cookies=True, timeout=120)
-    st, _ = dtfy.json("POST", "/api/auth/login", {"username": "admin", "password": env("DOWNTIFY_ADMIN_PASSWORD")})
+    st, _ = dtfy.json("POST", "/api/auth/login", body={"username": "admin", "password": env("DOWNTIFY_ADMIN_PASSWORD")})
     if st != 200:
         log(f"Downtify sign-in failed: HTTP {st} (is the guard Ready? password changed by hand?)")
         log.save()
         return 2
+    if mode_apply:
+        # Keep YouTube's own stream (no second lossy encode), no playlist files in staging.
+        st, cur = dtfy.json("POST", "/api/settings/update", body={"format": "original", "generate_m3u": False})
+        log(f"Downtify settings: format={(cur or {}).get('format') if st == 200 else '?'} (HTTP {st})")
     lidarr = Http(env("LIDARR_URL", "http://lidarr.media.svc.cluster.local:8686"),
                   {"X-Api-Key": env("LIDARR_API_KEY")})
     jf_key = env("JELLYFIN_API_KEY")

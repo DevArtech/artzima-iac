@@ -52,6 +52,15 @@ class Matching(unittest.TestCase):
         self.assertTrue(fb.title_ok("Mr. Brightside", "Mr. Brightside - 2004 Remaster"))
         self.assertFalse(fb.title_ok("Pressure Cracks - Live", "Pressure Cracks"))
         self.assertFalse(fb.title_ok("Change", "Change Your Mind"))
+        self.assertFalse(fb.title_ok("Prodigal", "Prodigal (Live)"))
+        self.assertTrue(fb.title_ok("Prodigal", "Prodigal (Live)", live=fb.is_live("Live at the Fox")))
+        self.assertTrue(fb.title_ok("Pressure Cracks - Live", "Pressure Cracks (Live)", live=True))
+
+    def test_own_artist_spelling(self):
+        w = fb.Want("wants", "Poor Man's Poison", "Change")
+        song = fb.own_artist_spelling(w, {"artists": ["Poor Mans Poison", "Guest"], "album_artist": "Poor Mans Poison"})
+        self.assertEqual(song["artists"], ["Poor Man's Poison", "Guest"])
+        self.assertEqual(song["album_artist"], "Poor Man's Poison")
 
     def test_artist(self):
         self.assertTrue(fb.artist_ok("Richy Mitch & The Coal Miners", ["Richy Mitch and The Coal Miners"]))
