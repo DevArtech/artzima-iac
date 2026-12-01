@@ -457,7 +457,9 @@ max=$((MAX_GIB * 1024 * 1024 * 1024))
 if [ "$size" -gt "$max" ]; then
   echo "RESULT: PASS $repo (check only: $size bytes > MAX_GIB=$MAX_GIB, no full restore)"; exit 0
 fi
-restic restore latest --target /scratch --verify || fail "restore/verify failed"
+# security.selinux is not removable/settable on the scratch emptyDir; every other error
+# (missing/unreadable file, verify mismatch) still fails the run.
+restic restore latest --target /scratch --verify --exclude-xattr security.selinux || fail "restore/verify failed"
 files=$(find /scratch -type f | wc -l)
 [ "$files" -gt 0 ] || fail "latest snapshot restored 0 files"
 echo "RESULT: PASS $repo ($files files restored and verified)"
