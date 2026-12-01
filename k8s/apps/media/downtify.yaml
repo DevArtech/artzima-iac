@@ -1,0 +1,384 @@
+---
+# Downtify (k8s/apps/media): a self-hosted song downloader. It resolves a song (Spotify/Deezer
+# metadata, no account) and downloads the audio from YouTube Music with yt-dlp, tags it and embeds
+# the cover. LOSSY source (YouTube streams). Here it is the fallback for songs Lidarr cannot find:
+# the `downtify-fallback` CronJob (downtify-fallback.yaml) asks it for songs and copies the results
+# into the music library. Downtify itself never sees the library: it writes only to its own
+# /downloads emptyDir (staging) and /data. Docs, security review, undo: docs/downtify.md.
+#
+# NOT public: tailnet only (Tailscale operator -> http://downtify, MagicDNS), no Traefik route,
+# not in /apps.yaml. Sign-in required: user `admin`, password Infisical
+# /k8s/media/DOWNTIFY_ADMIN_PASSWORD. The app creates `admin`/`downtify` on first start, so the
+# `guard` sidecar replaces that default with the secret. The pod is Ready (in the Service, reachable
+# from the tailnet) only once the default login is proven dead.
+#
+# Hardening (upstream image runs as root): uid/gid 1000, no capabilities, read-only root
+# filesystem, no service-account token, egress wall (NetworkPolicy below: DNS, its own DB and
+# TCP 443 to public addresses only; never the LAN, NAS, nodes, pods or tailnet).
+# Image: upstream's own GHCR build of release 3.14.0, pinned by digest (Renovate bumps it).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: downtify
+  namespace: media
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: app-template
+      version: "5.3.0"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: ${media_puid}
+        runAsGroup: ${media_pgid}
+        fsGroup: ${media_pgid}
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      downtify:
+        replicas: 1
+        strategy: Recreate # RWO /data volume
+        containers:
+          app:
+            image:
+              repository: ghcr.io/henriquesebastiao/downtify
+              tag: 3.14.0@sha256:5f288efa615440aaa441798015de640da037e85e42d9ed790eb0138b5992eabd
+            env:
+              TZ: ${timezone}
+              # State in Postgres (CNPG downtify-db below), not SQLite on the NFSv3 PVC.
+              DATABASE_URL:
+                valueFrom:
+                  secretKeyRef:
+                    name: downtify-db-app
+                    key: uri
+              DOWNTIFY_PORT: "8000"
+              DOWNTIFY_LOG_LEVEL: info
+              DOWNTIFY_HEALTHCHECK: "0" # Docker HEALTHCHECK only; the probes below decide
+              DOWNTIFY_DISCOVERY: "false" # no mDNS announcement
+              DOWNTIFY_TRASH: "false" # the fallback Job deletes its staged copies itself
+              HOME: /home/downtify # emptyDir: yt-dlp, Deno and Python caches
+              XDG_CACHE_HOME: /home/downtify/.cache
+              DENO_DIR: /home/downtify/.cache/deno
+            probes:
+              liveness: &probe
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health # no sign-in needed; 503 while Postgres is down
+                    port: 8000
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness: *probe
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /api/health
+                    port: 8000
+                  periodSeconds: 5
+                  failureThreshold: 60 # first start runs the DB migrations
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 50m
+                memory: 256Mi
+              limits:
+                memory: 1536Mi # ffmpeg + Deno during a download
+          # Replaces the built-in admin/downtify login with the Infisical password, and keeps the
+          # pod NOT Ready until the default login is refused (stdlib only; docs/downtify.md).
+          guard:
+            image:
+              repository: docker.io/library/python
+              tag: 3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+            command: ["python3", "-I", "-u", "/scripts/guard.py"]
+            env:
+              DOWNTIFY_URL: http://127.0.0.1:8000
+              READY_FILE: /run/guard/secured
+              DOWNTIFY_ADMIN_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: downtify-fallback
+                    key: DOWNTIFY_ADMIN_PASSWORD
+            probes:
+              liveness:
+                enabled: false
+              startup:
+                enabled: false
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["test", "-f", "/run/guard/secured"]
+                  periodSeconds: 5
+                  failureThreshold: 1
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 5m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+    service:
+      app:
+        controller: downtify
+        forceRename: downtify
+        annotations:
+          tailscale.com/expose: "true"
+          tailscale.com/hostname: downtify
+        ports:
+          http:
+            port: 8000
+    persistence:
+      data: # settings.json, signing key, cover/thumbnail caches (NAS k8s/media/downtify-data)
+        type: persistentVolumeClaim
+        storageClass: nfs-artnas
+        accessMode: ReadWriteOnce
+        size: 1Gi
+        advancedMounts:
+          downtify:
+            app:
+              - path: /data
+      downloads: # STAGING: Downtify's downloads; never the library
+        type: emptyDir
+        sizeLimit: 4Gi
+        advancedMounts:
+          downtify:
+            app:
+              - path: /downloads
+      home:
+        type: emptyDir
+        sizeLimit: 1Gi
+        advancedMounts:
+          downtify:
+            app:
+              - path: /home/downtify
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          downtify:
+            app:
+              - path: /tmp
+      guard-run:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 1Mi
+        advancedMounts:
+          downtify:
+            guard:
+              - path: /run/guard
+      scripts:
+        type: configMap
+        name: downtify-scripts
+        advancedMounts:
+          downtify:
+            guard:
+              - path: /scripts
+                readOnly: true
+---
+# Downtify's own Postgres. Its state (users and sessions, library index, queue) is rebuildable, so:
+# a nightly local volume snapshot (the repo's CNPG convention; satisfies `make verify`), no B2 WAL
+# archive (scripts/render.py only adds B2 retention/restore tests for clusters with the plugin).
+# Its own cluster and role on purpose: Downtify parses untrusted web content, so it must not hold
+# the arr-db credentials. Secret downtify-db-app (key `uri`) is generated by CNPG.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: downtify-db
+  namespace: media
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+  primaryUpdateStrategy: unsupervised
+  bootstrap:
+    initdb:
+      database: downtify
+      owner: downtify # -> Secret downtify-db-app
+  storage:
+    storageClass: nfs-artnas # Retain
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 20m
+      memory: 96Mi
+    limits:
+      memory: 384Mi
+  postgresql:
+    parameters:
+      shared_buffers: 32MB
+      max_connections: "40"
+  backup:
+    volumeSnapshot:
+      className: nfs-artnas-snapshot
+      online: true
+      onlineConfiguration:
+        immediateCheckpoint: true
+        waitForArchive: false
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: downtify-db-nightly
+  namespace: media
+spec:
+  cluster:
+    name: downtify-db
+  method: volumeSnapshot
+  schedule: "0 35 3 * * *" # 03:35 UTC daily (seconds field first: CNPG cron format)
+  immediate: true
+  backupOwnerReference: self
+---
+# Egress wall + ingress allow-list for the Downtify pod (enforced by kube-network-policies,
+# docs/tripwire.md "The egress wall"). Out: CoreDNS, its own Postgres, and TCP 443 to PUBLIC
+# addresses only (YouTube/YouTube Music, Spotify embed, Deezer, Apple, MusicBrainz, Cover Art
+# Archive, lyrics sites, GitHub for yt-dlp's challenge solver and the update check). No private,
+# CGNAT (tailnet), link-local or loopback block is in the list, so no LAN, NAS, node, pod, Service or
+# tailnet address. In: only the Tailscale proxy pod and the fallback Job, on 8000.
+# Kubelet probes are node traffic and bypass the queue.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: downtify
+  namespace: media
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: downtify
+      app.kubernetes.io/controller: downtify
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: tailscale } }
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource: downtify
+              tailscale.com/parent-resource-ns: media
+        - podSelector: { matchLabels: { app.kubernetes.io/name: downtify-fallback } }
+      ports: [{ port: 8000, protocol: TCP }]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - podSelector: { matchLabels: { cnpg.io/cluster: downtify-db } }
+      ports: [{ port: 5432, protocol: TCP }]
+    # Public IPv4 only: every block EXCEPT this-network, the three private (RFC 1918) ranges, CGNAT
+    # (the tailnet), loopback, link-local and multicast/reserved. Written as an allow-list (the
+    # public-repo guard rejects private literals); test_fallback.py proves it is exactly that set.
+    - to:
+        - ipBlock: { cidr: 1.0.0.0/8 }
+        - ipBlock: { cidr: 2.0.0.0/7 }
+        - ipBlock: { cidr: 4.0.0.0/6 }
+        - ipBlock: { cidr: 8.0.0.0/7 }
+        - ipBlock: { cidr: 11.0.0.0/8 }
+        - ipBlock: { cidr: 12.0.0.0/6 }
+        - ipBlock: { cidr: 16.0.0.0/4 }
+        - ipBlock: { cidr: 32.0.0.0/3 }
+        - ipBlock: { cidr: 64.0.0.0/3 }
+        - ipBlock: { cidr: 96.0.0.0/6 }
+        - ipBlock: { cidr: 100.0.0.0/10 }
+        - ipBlock: { cidr: 100.128.0.0/9 }
+        - ipBlock: { cidr: 101.0.0.0/8 }
+        - ipBlock: { cidr: 102.0.0.0/7 }
+        - ipBlock: { cidr: 104.0.0.0/5 }
+        - ipBlock: { cidr: 112.0.0.0/5 }
+        - ipBlock: { cidr: 120.0.0.0/6 }
+        - ipBlock: { cidr: 124.0.0.0/7 }
+        - ipBlock: { cidr: 126.0.0.0/8 }
+        - ipBlock: { cidr: 128.0.0.0/3 }
+        - ipBlock: { cidr: 160.0.0.0/5 }
+        - ipBlock: { cidr: 168.0.0.0/8 }
+        - ipBlock: { cidr: 169.0.0.0/9 }
+        - ipBlock: { cidr: 169.128.0.0/10 }
+        - ipBlock: { cidr: 169.192.0.0/11 }
+        - ipBlock: { cidr: 169.224.0.0/12 }
+        - ipBlock: { cidr: 169.240.0.0/13 }
+        - ipBlock: { cidr: 169.248.0.0/14 }
+        - ipBlock: { cidr: 169.252.0.0/15 }
+        - ipBlock: { cidr: 169.255.0.0/16 }
+        - ipBlock: { cidr: 170.0.0.0/7 }
+        - ipBlock: { cidr: 172.0.0.0/12 }
+        - ipBlock: { cidr: 172.32.0.0/11 }
+        - ipBlock: { cidr: 172.64.0.0/10 }
+        - ipBlock: { cidr: 172.128.0.0/9 }
+        - ipBlock: { cidr: 173.0.0.0/8 }
+        - ipBlock: { cidr: 174.0.0.0/7 }
+        - ipBlock: { cidr: 176.0.0.0/4 }
+        - ipBlock: { cidr: 192.0.0.0/9 }
+        - ipBlock: { cidr: 192.128.0.0/11 }
+        - ipBlock: { cidr: 192.160.0.0/13 }
+        - ipBlock: { cidr: 192.169.0.0/16 }
+        - ipBlock: { cidr: 192.170.0.0/15 }
+        - ipBlock: { cidr: 192.172.0.0/14 }
+        - ipBlock: { cidr: 192.176.0.0/12 }
+        - ipBlock: { cidr: 192.192.0.0/10 }
+        - ipBlock: { cidr: 193.0.0.0/8 }
+        - ipBlock: { cidr: 194.0.0.0/7 }
+        - ipBlock: { cidr: 196.0.0.0/6 }
+        - ipBlock: { cidr: 200.0.0.0/5 }
+        - ipBlock: { cidr: 208.0.0.0/4 }
+      ports: [{ port: 443, protocol: TCP }]
+---
+# The fallback Job's own wall: CoreDNS, Downtify, Lidarr, and the Jellyfin LXC (its
+# selector-less Service's one endpoint). The library is an NFS volume mounted by the kubelet,
+# not pod traffic. No internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: downtify-fallback
+  namespace: media
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: downtify-fallback
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: downtify
+              app.kubernetes.io/controller: downtify
+      ports: [{ port: 8000, protocol: TCP }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: lidarr
+      ports: [{ port: 8686, protocol: TCP }]
+    - to:
+        - ipBlock:
+            cidr: ${jellyfin_ip}/32
+      ports:
+        - port: ${jellyfin_port}
+          protocol: TCP

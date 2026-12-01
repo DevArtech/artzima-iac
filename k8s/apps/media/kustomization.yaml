@@ -18,6 +18,8 @@ resources:
   - seerr.yaml # the only public one (/apps.yaml)
   - flaresolverr.yaml # optional, suspended
   - recyclarr.yaml # CronJob, TRaSH profiles
+  - downtify.yaml # tailnet-only song downloader (lossy, YouTube Music) + its DB + egress wall
+  - downtify-fallback.yaml # CronJob: songs Lidarr can't find, via Downtify (docs/downtify.md)
   - wiring.yaml # idempotent API wiring Job
 generatorOptions:
   # Fixed names: the HelmReleases and Jobs reference them. Changes reach the
@@ -44,6 +46,11 @@ configMapGenerator:
     namespace: media
     files:
       - sabnzbd/clamav-scan.py
+  - name: downtify-scripts # guard sidecar (downtify pod) + the fallback CronJob
+    namespace: media
+    files:
+      - downtify/guard.py
+      - downtify/fallback.py
   - name: bazarr-accountless-provider
     namespace: media
     files:

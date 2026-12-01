@@ -1,0 +1,118 @@
+---
+# Kill switch and knobs of the Downtify fallback (docs/downtify.md). Read at the start of every run
+# (envFrom), so an edit here (or `kubectl -n media edit cm downtify-fallback-control`, until the next
+# Flux sync) takes effect on the next run.
+#   FALLBACK_ENABLED  "false" = every run (scheduled or by hand) exits at once without doing anything
+#   FALLBACK_MODE     "dry-run" = only print the plan; "apply" = download and place
+#   FALLBACK_LIMIT    max songs placed per run
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: downtify-fallback-control
+  namespace: media
+data:
+  FALLBACK_ENABLED: "true"
+  FALLBACK_MODE: "apply"
+  FALLBACK_LIMIT: "10"
+  FALLBACK_MIN_AGE_DAYS: "3" # Lidarr's own search must have failed at least this long ago
+  FALLBACK_MAX_ATTEMPTS: "3" # then a song is given up (state.json)
+  FALLBACK_RETRY_DAYS: "7" # wait between attempts of a song that failed
+---
+# The fallback itself (k8s/apps/media/downtify/fallback.py): Lidarr's monitored wanted/missing tracks
+# (search failed >= 3 days ago) plus optional hand-made extra wants (ConfigMap
+# downtify-fallback-wants, key wants.txt; NOT in git), fetched through Downtify, copied into the
+# music library without ever overwriting, Lidarr + Jellyfin rescanned. Manifest, logs and state on
+# the NAS: data/downtify-fallback/ (outside media/, so no library sees it).
+# `suspend: true` = no schedule; run once by hand:
+#   kubectl -n media create job --from=cronjob/downtify-fallback downtify-fallback-manual-1
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: downtify-fallback
+  namespace: media
+  labels:
+    app.kubernetes.io/name: downtify-fallback
+spec:
+  suspend: true
+  schedule: "15 5 * * *" # quiet hour, after the nightly backups and recs
+  timeZone: ${timezone}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: downtify-fallback
+    spec:
+      backoffLimit: 0 # never re-run a half-done run on its own
+      activeDeadlineSeconds: 10800
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: downtify-fallback
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          # No fsGroup: the shared media volume must never be re-owned by the kubelet.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: ${media_puid}
+            runAsGroup: ${media_pgid}
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: fallback
+              image: docker.io/library/python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+              command: ["python3", "-I", "-u", "/scripts/fallback.py"]
+              envFrom:
+                - configMapRef:
+                    name: downtify-fallback-control
+                - secretRef:
+                    name: downtify-fallback # DOWNTIFY_ADMIN_PASSWORD, LIDARR_API_KEY, JELLYFIN_API_KEY
+              env:
+                - name: DOWNTIFY_URL
+                  value: http://downtify.media.svc.cluster.local:8000
+                - name: LIDARR_URL
+                  value: http://lidarr.media.svc.cluster.local:8686
+                - name: JELLYFIN_URL # the LXC, via its selector-less Service
+                  value: http://jellyfin.external.svc.cluster.local
+                - name: LIBRARY_ROOT # Lidarr's root folder = Jellyfin's music library
+                  value: /data/media/music
+                - name: STATE_DIR
+                  value: /data/downtify-fallback
+                - name: WANTS_FILE
+                  value: /wants/wants.txt
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: wants
+                  mountPath: /wants
+                  readOnly: true
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: media-data
+            - name: scripts
+              configMap:
+                name: downtify-scripts
+            - name: wants
+              configMap:
+                name: downtify-fallback-wants
+                optional: true
