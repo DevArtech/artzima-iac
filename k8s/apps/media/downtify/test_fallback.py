@@ -96,8 +96,10 @@ class Paths(unittest.TestCase):
         open(os.path.join(self.root, "Poor Man's Poison", "05-poor_mans_poison-hell_s_comin_with_me.mp3"), "w").close()
         open(os.path.join(self.root, "Poor Man's Poison", "Pressure Cracks.mp3"), "w").close()
         self.assertTrue(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks")))
-        self.assertIsNone(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks - Live")))
-        self.assertIsNone(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks", "Live at the Fox")))
+        # any version counts: a studio copy also covers a live want
+        self.assertTrue(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks - Live")))
+        self.assertTrue(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Pressure Cracks", "Live at the Fox")))
+        self.assertIsNone(self.lib.has_file_named(fb.Want("wants", "Poor Man's Poison", "Some Other Song")))
 
     def test_version_suffix_does_not_hide_an_existing_copy(self):
         d = os.path.join(self.root, "The Brudi Brothers", "Me More Cowboy Than You")
@@ -174,6 +176,28 @@ class EgressWall(unittest.TestCase):
         total = sum(a.num_addresses for a in allowed) + sum(e.num_addresses for e in excluded)
         self.assertEqual(total, 2 ** 32, "allow-list + excluded blocks must cover all of IPv4 exactly")
         self.assertEqual(len(set(allowed)), len(allowed))
+
+
+class LidarrPresence(unittest.TestCase):
+    class Fake:
+        def __init__(self, status=200, tracks=None):
+            self.status, self.tracks, self.calls = status, tracks or [], 0
+
+        def json(self, method, path, params=None, body=None, timeout=None):
+            self.calls += 1
+            return self.status, self.tracks
+
+    def test_any_file_of_the_title_counts(self):
+        fake = self.Fake(tracks=[{"title": "Pressure Cracks", "hasFile": True}, {"title": "Other", "hasFile": False}])
+        idx = fb.LidarrIndex(fake, [{"artistName": "Poor Man's Poison", "id": 7}])
+        self.assertTrue(idx.has(fb.Want("lidarr", "Poor Mans Poison", "Pressure Cracks (Live)")))
+        self.assertFalse(idx.has(fb.Want("lidarr", "Poor Man's Poison", "Other")))
+        self.assertEqual(fake.calls, 1)  # cached per artist
+
+    def test_unknown_artist_and_errors(self):
+        self.assertFalse(fb.LidarrIndex(self.Fake(), []).has(fb.Want("wants", "Nobody", "X")))
+        idx = fb.LidarrIndex(self.Fake(status=500), [{"artistName": "A", "id": 1}])
+        self.assertIsNone(idx.has(fb.Want("wants", "A", "X")))
 
 
 class KillSwitch(unittest.TestCase):

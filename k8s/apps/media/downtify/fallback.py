@@ -8,7 +8,8 @@ What one run does:
      FALLBACK_MIN_AGE_DAYS: every track without a file; (b) optional extra lines in WANTS_FILE
      (ConfigMap downtify-fallback-wants, created by hand, not in git), one song per line:
      "Title - Artist [album: Album]" or "Artist<TAB>Title<TAB>Album".
-  3. Skips what the library already has (Jellyfin search + file names in the artist folder), what
+  3. Skips what the library already has IN ANY VERSION (Jellyfin, Lidarr's track files and file
+     names; if Jellyfin or Lidarr can't answer, the song is not fetched), what
      was placed before, and what failed FALLBACK_MAX_ATTEMPTS times or within FALLBACK_RETRY_DAYS.
   4. Finds the recording: Deezer metadata through Downtify's Finder (exact artist + title, album
      preferred; then track number and year from the album), else Downtify's YouTube Music search.
@@ -76,10 +77,6 @@ def title_base(title):
     t = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", str(title or ""))
     t = re.split(r"\s+-\s+", t)[0]
     return norm(t)
-
-
-def want_is_live(want):
-    return is_live(want.album) or title_core(want.title).split()[-1:] == ["live"]
 
 
 def present_title(want_title, have_title):
@@ -351,21 +348,17 @@ class Library:
         """Conservative "already there" by file name: (a) a file under the artist's folder whose
         name contains the title, or (b) anywhere in the library, a file named after the title
         inside a folder named after the album (catches odd artist folders such as "hey" for
-        "hey, nothing"). A live want needs the live album's folder."""
+        "hey, nothing"). Any version counts: a studio copy also covers a live want."""
         core = title_base(want.title)  # loose on purpose: a false match only skips a song
         if not core:
             return None
         pattern = re.compile(r"(^| )" + re.escape(core) + r"( |\Z)")
-        live = want_is_live(want)
         album = norm(want.album)
 
         def match(dirpath, f):
             stem, ext = os.path.splitext(f)
             name = norm(stem.replace("_", " "))
-            if ext.lower() not in AUDIO_EXT or not pattern.search(name):
-                return False
-            # a live want needs a live copy: the live album's folder, or "live" in the name
-            return not live or (album and album in norm(os.path.basename(dirpath))) or "live" in name.split()
+            return ext.lower() in AUDIO_EXT and bool(pattern.search(name))
 
         folder = os.path.join(self.root, self.artist_folder(want))
         if os.path.isdir(folder):
@@ -410,17 +403,36 @@ def jellyfin_has(jf, want):
                                          "Recursive": "true", "Fields": "Path", "Limit": 50})
     if st != 200 or not isinstance(data, dict):
         return None
-    live = want_is_live(want)
     for item in data.get("Items") or []:
         artists = item.get("Artists") or []
         # "hey, nothing" may be split into ["hey", "nothing"] by tag readers: compare the joined list too.
         names = artists + [item.get("AlbumArtist") or "", ", ".join(artists)]
-        if live and not ((want.album and norm(item.get("Album")) == norm(want.album))
-                         or "live" in norm(item.get("Name")).split() or is_live(item.get("Album"))):
-            continue  # a studio copy does not stand in for a live recording
+        # ANY version counts (studio for live, demo, remaster...): never fetch a second copy.
         if present_title(want.title, item.get("Name")) and artist_ok(want.artist, names):
             return True
     return False
+
+
+class LidarrIndex:
+    """Lidarr's own view: does any track of this artist (any album) already have a file?"""
+
+    def __init__(self, lidarr, artists):
+        self.lidarr = lidarr
+        self.by_name = {norm(a.get("artistName")): a.get("id") for a in artists or []}
+        self.cache = {}
+
+    def has(self, want):
+        """True/False, or None if Lidarr can't answer."""
+        artist_id = self.by_name.get(norm(want.artist))
+        if artist_id is None:
+            return False  # Lidarr doesn't know the artist, so it has no file of it
+        if artist_id not in self.cache:
+            st, tracks = self.lidarr.json("GET", "/api/v1/track", {"artistId": artist_id})
+            self.cache[artist_id] = tracks if st == 200 and isinstance(tracks, list) else None
+        tracks = self.cache[artist_id]
+        if tracks is None:
+            return None
+        return any(t.get("hasFile") and present_title(want.title, t.get("title")) for t in tracks)
 
 
 def makedirs_tracked(path, created):
@@ -588,8 +600,12 @@ def main():
 
     known = set(lib.folders.values())
     st, artists = lidarr.json("GET", "/api/v1/artist")
-    if st == 200:
-        known |= {a.get("artistName", "") for a in artists or []}
+    if st != 200:
+        log(f"Lidarr artist list failed: HTTP {st}; stopping (cannot check what exists)")
+        log.save()
+        return 2
+    known |= {a.get("artistName", "") for a in artists or []}
+    lidarr_index = LidarrIndex(lidarr, artists)
     wants = []
     if not args.no_lidarr:
         wants += lidarr_wants(lidarr, min_age, log)
@@ -633,11 +649,18 @@ def main():
         if mode_apply and len(placed) >= limit:
             counts["over-limit"] = counts.get("over-limit", 0) + 1
             continue
-        present = jellyfin_has(jf, want)
+        # Already in the library in ANY version? Jellyfin, Lidarr and the file system must all say no.
+        in_jf = jellyfin_has(jf, want)
+        in_lidarr = lidarr_index.has(want)
         by_name = lib.has_file_named(want)
-        if present or by_name:
-            log(f"PRESENT  {want.label()}  ({'jellyfin' if present else by_name})")
+        if in_jf or in_lidarr or by_name:
+            where = "jellyfin" if in_jf else "lidarr" if in_lidarr else by_name
+            log(f"PRESENT  {want.label()}  ({where})")
             note(want, "present")
+            continue
+        if in_jf is None or in_lidarr is None:
+            log(f"UNSURE   {want.label()}  -- Jellyfin or Lidarr did not answer; not fetched")
+            counts["unverified"] = counts.get("unverified", 0) + 1
             continue
         song, how = find_candidate(dtfy, want, log)
         if not song:
