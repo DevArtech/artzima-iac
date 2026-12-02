@@ -84,7 +84,7 @@ Full report: `/tmp/budgeteer-security.md` on the workstation at deploy time; the
   `BUDGETEER_SECRET`, which is **not** on the PVC.
 - Server addresses an admin types (Paperless, IMAP, webhook) are fetched by the server. The wall is the backstop:
   the pod cannot reach the Kubernetes API, nodes, NAS, LAN, other pods or the tailnet (tested at deploy).
-- Fixed before deploy (Budgeteer commit `bac70bd`): journal mode for NFS, daily consistent snapshots, a password
+- Fixed before deploy (Budgeteer commits `bac70bd`, `3bb658a`): journal mode for NFS, daily consistent snapshots, owner-only files, a password
   change signs out your other sessions, a cap on the sign-in throttle table, image hardening.
 
 ## Backup and restore
