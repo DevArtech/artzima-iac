@@ -158,6 +158,9 @@ was not theoretical: on 2026-11-24 an unknown client reached Jellyfin's open wiz
   result here); leaving the lab on the Xfinity LAN (no separation, no control over DHCP/DNS); a
   static route on the Xfinity (not possible).
 
+> Update 2026-12-01: the "home network" side above is now an ASUS router with the Xfinity gateway in bridge
+> mode, see [the home router swap](#the-home-router-swap-asus-and-a-bridged-xfinity-2026-12-01).
+
 ## Home Assistant leaves the lab (2026-11-23)
 
 - **Decision (the operator):** Home Assistant is no longer part of this lab. The HAOS VM, its image
@@ -1110,3 +1113,18 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
   cron every minute and at boot).
 - **Undo:** [adguard](adguard.md#roll-back-and-undo): the ASUS setting, then the door (`… off`), then `git revert`
   of the commits.
+
+## The home router swap: ASUS and a bridged Xfinity (2026-12-01)
+
+- **Decision (operator):** an ASUS RT-BE59 is the home router (home subnet, DHCP, Wi-Fi). The Xfinity XB8
+  gateway is in bridge mode (modem only, Wi-Fi off). The Firewalla stays the lab router in router mode; its WAN
+  port is cabled to an ASUS LAN port.
+- **Why:** the Xfinity gateway cannot hand out DNS, so a whole-home DNS filter was impossible
+  ([AdGuard](#adguard-home-back-for-the-whole-home-network-via-the-asus-2026-12-01-evening)).
+- **Effects:** the Firewalla WAN address is now an ASUS reservation (the WireGuard endpoint and the AdGuard door
+  depend on it); the old Xfinity reservations for lab machines are obsolete; the DGX Spark cable port and the
+  Bambu printer are reserved in the ASUS. Public apps and the lab are unchanged: still no port forwards, double
+  NAT (ASUS + Firewalla).
+- **Cost:** one more device on the home path. If the ASUS dies the whole home loses internet until the
+  rollback ([disaster recovery P6](disaster-recovery.md#p6-home-network-rollback-asus-down-or-replaced)).
+- **Docs:** [home network](home-network.md). **Undo:** that rollback runbook, or `git revert` for the docs.

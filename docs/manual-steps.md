@@ -37,9 +37,14 @@ then read `k8s/clusters/artzima/cluster-vars.yaml`).
   side; look for WOL features on the NAS and the Firewalla. Don't disable WOL to stop it: the
   outage recovery above needs it.
 
-## 2. Firewalla (lab router) and the Xfinity gateway
+## 2. Firewalla (lab router), the ASUS and the Xfinity gateway
 
-**Topology:** Xfinity gateway (home network `198.51.100.0/24`, i.e. `home_subnet`) → Firewalla
+**Since 2026-12-01** the home router is an **ASUS RT-BE59** and the Xfinity gateway is in **bridge mode**
+(modem only). The one-page picture, the fixed addresses and the reservations are in
+[home network](home-network.md); the rollback is [disaster recovery P6](disaster-recovery.md#p6-home-network-rollback-asus-down-or-replaced).
+
+**Topology:** Xfinity gateway (bridge) → ASUS **WAN** port; an ASUS **LAN** port (home network
+`198.51.100.0/24`, i.e. `home_subnet`) → Firewalla
 Purple SE **WAN** port → Firewalla **LAN** port → the lab switch (UGREEN 2.5G, unmanaged) → every
 lab machine **and the NAS**. The lab is `192.0.2.0/24` (`lab_subnet`), gateway and DNS
 `192.0.2.1` (the Firewalla), untagged. Why: [decisions](decisions.md#the-lab-network-behind-a-firewalla-no-vlans-2026-11-23).
@@ -63,11 +68,11 @@ as `FAIL`.
 
 ### 2.1 Firewalla: Router mode
 
-1. Cabling: the Xfinity gateway to the Firewalla port you choose as **WAN**; the other port to
-   the lab switch (**LAN**). Nothing else from the home network is plugged into the lab switch.
+1. Cabling: an **ASUS LAN port** to the Firewalla port you choose as **WAN**; the other port to
+   the lab switch (**LAN**). (On 2026-11-23 this was the Xfinity gateway; moved 2026-12-01.) Nothing else from the home network is plugged into the lab switch.
 2. Firewalla app → the box → *Settings → Mode* (in some versions *Network Manager*): switch from
-   **Bridge** (today `198.51.100.251` on the home network) to **Router**. Assign the
-   Xfinity-facing port as WAN (connection type **DHCP** from the Xfinity) and the switch-facing
+   **Bridge** to **Router**. Assign the
+   ASUS-facing port as WAN (connection type **DHCP** from the ASUS; reserve its MAC there, see §2.2) and the switch-facing
    port as LAN. The app reconnects through the cloud, so your phone does not need to be on the lab.
 3. *Network Manager → LAN* network:
    - Address **`192.0.2.1`**, netmask **`255.255.255.0`** (`/24`).
@@ -76,9 +81,11 @@ as `FAIL`.
      refuses a pool that overlaps a static address. The DHCP is needed on build day: the
      installers take a lease before they fetch their answers.
    - DNS handed out by DHCP: the Firewalla itself (`192.0.2.1`).
-4. *Network Manager → WAN* DNS (the Firewalla's upstreams): **`9.9.9.9`** and **`1.1.1.1`**.
+4. *Network Manager → WAN* DNS (the Firewalla's upstreams): **`9.9.9.9`** and **`1.1.1.1`**
+   (not the ASUS's DNS: the lab never depends on AdGuard).
    The static hosts already list them as fallbacks after the Firewalla (`lab_dns`).
-5. **DHCP reservations:** none. Every lab machine and guest has a static address.
+5. **DHCP reservations on the Firewalla:** none. Every lab machine and guest has a static address.
+   (The ASUS has three, §2.2.)
 6. **Outbound:** allow everything from the lab to the internet. The only block rule comes from git
    (`make firewalla-apply`): the lab may not open connections to the home network, except the
    answer server on the workstation. Make sure **new
@@ -86,23 +93,35 @@ as `FAIL`.
    are cut off on build day. If something outbound breaks later, check the Firewalla's blocked
    flows first.
 7. **Inbound:** **no port forwards, no DMZ, no UPnP needed.** Cloudflare Tunnel and Tailscale
-   only make outbound connections and handle the double NAT (Xfinity + Firewalla).
+   only make outbound connections and handle the double NAT (ASUS + Firewalla).
 8. Check from the workstation's lab NIC (2.3): `ping 192.0.2.1`, then
    `nslookup cloudflare.com 192.0.2.1`.
 
-### 2.2 Xfinity gateway: remove the old lab reservations
+### 2.2 ASUS and Xfinity gateway (home side)
 
-Once the lab is behind the Firewalla, the Xfinity reservations made on 2026-11-22 for the lab are
-obsolete: those MACs are no longer on the home network. In the Xfinity admin site
-(<http://198.51.100.1>, or the Xfinity app) → *Connected Devices → Reserved IP*, delete the
-reservations for **`198.51.100.100`-`198.51.100.103`, `198.51.100.127` and `198.51.100.156`**
-(host01, node01-03, pbs, artnas), plus any other lab row you reserved there. Do not delete the
-home devices' reservations. Optional: reserve the Firewalla's **WAN** MAC (for example at
-`198.51.100.251`) so its home-side address stays stable for troubleshooting. Nothing in the repo
-depends on it.
+**Xfinity gateway:** *Bridge mode* on (Xfinity app → the gateway → *Advanced settings*), its Wi-Fi off.
+It is a modem only. Its LAN port goes to the ASUS **WAN** port. The old lab reservations made on
+2026-11-22 (`198.51.100.100`-`198.51.100.103`, `198.51.100.127`, `198.51.100.156`) are obsolete: the
+gateway does no DHCP now, and those MACs have not been on the home network since the Firewalla.
 
-The Xfinity gateway keeps serving the home network (DHCP, DNS) unchanged. It cannot add a static
-route to the lab, so home devices reach the lab only over Tailscale ([§4a](#4a-reaching-the-lab-from-the-home-network)).
+**ASUS RT-BE59:** the home router, LAN address `198.51.100.1` (home subnet), DHCP and Wi-Fi.
+Three DHCP reservations (*LAN → DHCP Server → Manually Assigned IP*, by MAC):
+
+1. the **Firewalla WAN** MAC (shown in the Firewalla app under the WAN port): its address is the
+   WireGuard endpoint and the AdGuard door;
+2. the **DGX Spark cable port** MAC (its Wi-Fi is a backup);
+3. the **Bambu printer** MAC.
+
+WAN DNS: server 1 = the Firewalla WAN address, server 2 = `94.140.14.14` (fails open;
+[adguard](adguard.md)). 5 GHz Wi-Fi: 80 MHz, DFS off (DFS caused *Access point temporarily full*).
+
+**The Firewalla WAN address is the WireGuard endpoint.** After any change of it: edit
+`Endpoint = <Firewalla WAN address>:51820` in the `workstation` profile, run `ipconfig /flushdns`, and
+expect the Cloudflare tunnel pods to drop for a few minutes.
+
+Neither device can add a static route to the lab, so home devices reach the lab only over Tailscale
+([§4a](#4a-reaching-the-lab-from-the-home-network)). Rollback if the ASUS dies:
+[disaster recovery P6](disaster-recovery.md#p6-home-network-rollback-asus-down-or-replaced).
 
 ### 2.3 Admin workstation (Windows): wired lab NIC
 
@@ -128,11 +147,12 @@ NIC on the lab switch has a static address:
 
 **DGX Spark:** its wired port (formerly at `192.0.2.204`) is **not part of the lab**. `.204` stays
 reserved (`lab_unmanaged` in `network.yml`, outside the DHCP pool). Don't plug it into the lab
-switch.
+switch. Since 2026-12-01 its cable port is on the **home network** (DHCP, reserved in the ASUS); its
+Wi-Fi is a backup.
 
 ## 3. UGREEN NAS (UGOS)
 
-**Address (build day, with the Firewalla switch-over, [§2](#2-firewalla-lab-router-and-the-xfinity-gateway)):**
+**Address (build day, with the Firewalla switch-over, [§2](#2-firewalla-lab-router-the-asus-and-the-xfinity-gateway)):**
 the NAS moves from the home network to the lab LAN and keeps its offset `.156`.
 *Control Panel → Network → Network connection → (the wired LAN) → Edit → IPv4: Manual*:
 
@@ -224,8 +244,8 @@ reports low battery / FSD".
 
 ## 4a. Reaching the lab from the home network
 
-Home devices (the Xfinity side) can't reach `192.0.2.0/24` directly: the Firewalla NATs the lab,
-and the Xfinity gateway can't hold a static route to it. They go through **Tailscale**, using
+Home devices (the ASUS side) can't reach `192.0.2.0/24` directly: the Firewalla NATs the lab,
+and the ASUS has no route to it. They go through **Tailscale**, using
 the two subnet routers that advertise `lab_subnet` (ts-router-1/2, HA failover):
 
 1. The route `192.0.2.0/24` is approved on both routers (§4, or the `autoApprovers` snippet).
@@ -267,8 +287,8 @@ VLANs remain an option **only if a managed switch is added**, for example when o
 
 **Pi-hole (on hold, not in this repo):** the Firewalla can hand out a Pi-hole as the lab's DNS
 server (*LAN network → DNS*) and use it as its own upstream. Then add its address first in
-`lab_dns` for the static hosts. The home side keeps using the Xfinity's DNS unless you change
-the Xfinity separately.
+`lab_dns` for the static hosts. The home side uses the ASUS's WAN DNS setting
+(AdGuard Home in the lab, [home network](home-network.md#dns-where-it-goes-and-what-fails-open)).
 
 ## 6. Cloudflare Tunnel (public apps)
 

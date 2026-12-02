@@ -242,9 +242,11 @@ Inspected read-only on 2026-11-23 (G.A.R.T.H.): `volume1` 7.3T (6.9T free), Dock
   and caps the battery charge. The same role also fixes NICs by driver: e1000e offloads off (I217
   hangs), r8169 ASPM/EEE off. On BIOS-boot hosts it points debconf `grub-pc/install_devices` at the
   install disk, found by `install_disk_serial` (a stale value once broke apt on pbs).
-- [ ] Read [manual steps §2](manual-steps.md#2-firewalla-lab-router-and-the-xfinity-gateway) once: the
+- [ ] Read [manual steps §2](manual-steps.md#2-firewalla-lab-router-the-asus-and-the-xfinity-gateway) once: the
   lab moves behind the Firewalla on build day ([B0](#b0-network-firewalla-nas-workstation)). There are no
-  reservations to make on the Xfinity any more.
+  reservations to make on the Xfinity any more. The home side changed on 2026-12-01 (ASUS router, Xfinity in
+  bridge mode): one page in [home network](home-network.md); if the ASUS dies, follow
+  [disaster recovery P6](disaster-recovery.md#p6-home-network-rollback-asus-down-or-replaced).
 - [ ] Confirm the intended storage paths and independent backup coverage before deployment.
 
 ---
@@ -255,7 +257,7 @@ Inspected read-only on 2026-11-23 (G.A.R.T.H.): `volume1` 7.3T (6.9T free), Dock
 
 Before the USB installs. Lab `192.0.2.0/24`, gateway and DNS `192.0.2.1` (the Firewalla);
 every machine keeps its last octet ([addresses](addresses.md)). Details and the reasoning:
-[manual steps §2](manual-steps.md#2-firewalla-lab-router-and-the-xfinity-gateway), [§3](manual-steps.md#3-ugreen-nas-ugos), [§4a](manual-steps.md#4a-reaching-the-lab-from-the-home-network).
+[manual steps §2](manual-steps.md#2-firewalla-lab-router-the-asus-and-the-xfinity-gateway), [§3](manual-steps.md#3-ugreen-nas-ugos), [§4a](manual-steps.md#4a-reaching-the-lab-from-the-home-network).
 
 - [ ] **NAS address** (UGOS, still reachable on the home network): *Control Panel → Network →
   (wired LAN) → IPv4 Manual*: `192.0.2.156` / `255.255.255.0`, gateway `192.0.2.1`, DNS
@@ -263,7 +265,9 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
 - **Firewalla** (the same steps as
   [disaster recovery P5](disaster-recovery.md#p5-firewalla-replace-or-factory-reset); `make firewalla-plan`
   checks the settings, read-only):
-  - [x] (2026-11-23) **Router mode:** WAN = the port to the Xfinity (DHCP), LAN = the port to the lab switch.
+  - [x] (2026-11-23) **Router mode:** WAN = the port to the home router (DHCP), LAN = the port to the lab switch.
+    Since 2026-12-01 the WAN cable goes to an **ASUS LAN port** (it was the Xfinity gateway), and the
+    ASUS reserves the Firewalla's WAN MAC. See [home network](home-network.md).
   - [x] (2026-11-23) **LAN** `192.0.2.1/24`, DHCP on with pool `192.0.2.210`-`192.0.2.249` (static
     hosts `.100`-`.160` stay static, `.72` and `.204` stay out of the pool), DHCP DNS = `192.0.2.1`.
     No DHCP reservations: every lab machine and guest is static.
@@ -273,7 +277,8 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
     2026-11-23: FAIL, the box still uses the Xfinity's DNS from DHCP.
   - [ ] **Ad Block off** (system-wide, so also the lab). The plan on 2026-11-23: FAIL, it is on.
   - [x] (2026-11-23) **WireGuard VPN server** on port 51820, server `203.0.113.1`, client profile
-    `workstation` edited to `Endpoint = <Firewalla WAN address>:51820`,
+    `workstation` edited to `Endpoint = <Firewalla WAN address>:51820` (after any change of that
+    address: update it, `ipconfig /flushdns`, tunnel pods drop a few minutes),
     `AllowedIPs = 192.0.2.0/24, 203.0.113.1/32`, no `DNS =` line. The workstation reaches the lab
     only through this tunnel.
   - [x] (2026-11-23) **SSH key:** the workstation's `~/.ssh/id_ed25519.pub` in `pi`'s
@@ -290,8 +295,10 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
   `sudo exportfs -o rw,sync,no_root_squash,no_subtree_check 192.0.2.0/24:/volume1/Artzima`
   ([UGOS quirk](manual-steps.md#3-ugreen-nas-ugos)). *UPS → Network UPS slave*, server
   `192.0.2.100` (host01).
-- [ ] **Xfinity admin site:** delete the lab reservations from 2026-11-22
-  (`198.51.100.100`-`.103`, `.127`, `.156`); leave the home devices alone.
+- [x] **Xfinity gateway:** since 2026-12-01 in **bridge mode** (modem only, its Wi-Fi off). Its old lab
+  reservations (`198.51.100.100`-`.103`, `.127`, `.156`) are obsolete and gone with DHCP.
+- [x] (2026-12-01) **ASUS RT-BE59** is the home router. Three DHCP reservations: Firewalla WAN, DGX Spark
+  cable port, Bambu printer ([home network](home-network.md#reservations)). 5 GHz: 80 MHz, DFS off.
 - [ ] **Home devices that use the NAS:** Tailscale with *accept routes* ([§4a](manual-steps.md#4a-reaching-the-lab-from-the-home-network)).
   This works once ts-router-1/2 are up (end of `make up`).
 

@@ -49,6 +49,8 @@ snapshots. The pause switches (D2) stay on until F4.
 | The NAS only (the lab still runs) | [P2](#p2-the-nas-only) |
 | Infisical only (account locked, project deleted, vendor gone); the lab runs | [P3](#p3-infisical-only) |
 | The workstation only | [P4](#p4-the-workstation-only) |
+| The Firewalla (lab has no internet) | [P5](#p5-firewalla-replace-or-factory-reset) |
+| The ASUS is dead, or the whole home has no internet (the lab keeps running) | [P6](#p6-home-network-rollback-asus-down-or-replaced) |
 
 ### 0.2 Same hardware or new?
 
@@ -415,10 +417,13 @@ new ones have new IDs). Keep the admin key and the kit's read-all key.
   addresses after a hardware swap, because the pool `192.0.2.210`-`.249` never overlaps them. If it
   was lost or reset, set up the replacement as in
   [P5. Firewalla: replace or factory-reset](#p5-firewalla-replace-or-factory-reset): Router mode, WAN
-  to the Xfinity, LAN `192.0.2.1/24` to the lab switch, that DHCP pool, DNS, no port forwards,
+  to an ASUS LAN port (reserved address), LAN `192.0.2.1/24` to the lab switch, that DHCP pool, DNS, no port forwards,
   new-device quarantine off, the VPN, then `make firewalla-apply`.
-- **Xfinity gateway:** no lab reservations (the lab is behind the Firewalla). A replacement only
-  needs to hand the Firewalla's WAN a DHCP lease.
+- **Home router (ASUS) and Xfinity gateway:** the gateway is in **bridge mode** (modem only); the ASUS is
+  the home router and holds three reservations (Firewalla WAN, Spark cable, printer). Neither holds
+  lab reservations. If the ASUS is lost or replaced:
+  [P6. Home network rollback](#p6-home-network-rollback-asus-down-or-replaced). Overview:
+  [home network](home-network.md).
 - **The DR laptop on the lab:** cable it to the lab switch. Use a static `192.0.2.72/24` without a
   gateway (the old workstation's address) or a pool lease, and use its address as `<laptop lab IP>` for
   the answer server (D8). If it also runs Tailscale: `tailscale set --accept-routes=false`
@@ -737,26 +742,29 @@ Exact menu names vary between app versions; the values do not.
 
 Addresses (the printed runbook shows the real ones): lab `192.0.2.0/24`, Firewalla LAN
 `192.0.2.1`, DHCP pool `192.0.2.210`-`192.0.2.249`, VPN server `203.0.113.1`
-(`firewalla_vpn_subnet` in `network.yml`, first address), home network `198.51.100.0/24`.
+(`firewalla_vpn_subnet` in `network.yml`, first address), home network `198.51.100.0/24` (the ASUS is
+`198.51.100.1`; the Firewalla WAN address is reserved in the ASUS, see [home network](home-network.md)).
 
-1. **Cables:** Xfinity gateway → the Firewalla port you pick as **WAN**; the other port → the lab
-   switch (**LAN**). Factory reset (if the box is confused or second-hand): hold the reset button
+1. **Cables:** a **LAN port of the ASUS** (the home router; the Xfinity gateway is in bridge mode) → the
+   Firewalla port you pick as **WAN**; the other port → the lab switch (**LAN**). Factory reset (if the box is confused or second-hand): hold the reset button
    while powering on, per the Firewalla manual, then wait for the LED to blink.
 2. **App → add the box** (*+* → *Firewalla*, scan the QR code on the box, follow the pairing).
-   Choose **Router mode**. WAN = the Xfinity-facing port, connection type **DHCP**.
+   Choose **Router mode**. WAN = the ASUS-facing port, connection type **DHCP**. Then in the ASUS
+   (*LAN → DHCP Server → Manually Assigned IP*) **reserve the new WAN MAC** at the old WAN address.
+   Keep the same address and nothing else changes; if it differs, step 6 needs the new one.
 3. **LAN** (*Network Manager → LAN*):
    - [ ] Address **`192.0.2.1`**, netmask **`255.255.255.0`** (`/24`).
    - [ ] DHCP **on**, pool **`192.0.2.210` - `192.0.2.249`**. No DHCP reservations (every lab
      machine is static).
    - [ ] DNS handed out by DHCP: the Firewalla itself (`192.0.2.1`).
 4. **WAN DNS** (*Network Manager → WAN (ISP 1) → DNS*, custom): **`9.9.9.9`** and **`1.1.1.1`**.
-   Not the Xfinity's DNS.
+   Not the ASUS's DNS (the lab never depends on AdGuard).
 5. **Protection, and nothing else:**
    - [ ] **Active Protect on**.
    - [ ] **New Device Quarantine off** (otherwise every reinstalled machine is cut off).
    - [ ] **Ad Block off**. **No country blocks, no category or family rules.** Why: "block all
      countries except US" broke Tailscale and `1.1.1.1` without any visible error
-     ([manual steps §2](manual-steps.md#2-firewalla-lab-router-and-the-xfinity-gateway), lessons).
+     ([manual steps §2](manual-steps.md#2-firewalla-lab-router-the-asus-and-the-xfinity-gateway), lessons).
    - [ ] **No port forwards, no DMZ, UPnP off.** Cloudflare Tunnel and Tailscale need none.
    - [ ] The default inbound *Block traffic from the internet* rule stays (the ingress firewall).
 6. **WireGuard VPN server** (*VPN Server → WireGuard*): on, port **51820**, server address
@@ -772,7 +780,9 @@ Addresses (the printed runbook shows the real ones): lab `192.0.2.0/24`, Firewal
    AllowedIPs = 192.0.2.0/24, 203.0.113.1/32
    ```
    The WAN address is in the app under *Network Manager → WAN (ISP 1)* (an address in
-   `198.51.100.0/24`). Activate the tunnel. **Expect:** `ping 203.0.113.1` and `ping 192.0.2.1`
+   `198.51.100.0/24`, the home subnet; it is reserved in the ASUS). After any change of this address,
+   update the endpoint and flush the Windows DNS (`ipconfig /flushdns`); the Cloudflare tunnel pods drop
+   for a few minutes. Activate the tunnel. **Expect:** `ping 203.0.113.1` and `ping 192.0.2.1`
    answer from the workstation.
    **If this fails:** the Endpoint still names the public address or a DDNS name (it must be the
    WAN address on the home network); `AllowedIPs` lacks the lab subnet; the Windows firewall
@@ -801,8 +811,48 @@ Addresses (the printed runbook shows the real ones): lab `192.0.2.0/24`, Firewal
    that names it (the script never changes settings); `CONFLICT` → a rule with the same shape
    was made in the app: delete it there and apply again.
 9. **Check from a lab machine** (e.g. `ssh root@192.0.2.100`): `ping -c1 1.1.1.1` works,
-   `curl -m5 http://<a home device's address>` times out (blocked). The Xfinity gateway itself
-   (`198.51.100.1`) stays reachable: the Firewalla always lets traffic to its gateways through.
+   `curl -m5 http://<a home device's address>` times out (blocked). The ASUS itself
+   (`198.51.100.1`) stays reachable: the Firewalla always lets traffic to its gateway through.
+   The AdGuard door (DNS from the home subnet to the lab) is a separate script:
+   [adguard](adguard.md#the-firewalla-door-home-side-access).
+
+### P6. Home network rollback (ASUS down or replaced)
+
+Use this when the ASUS dies, or the internet is down for the whole home. **The lab keeps running
+throughout**: only the home side changes. Background: [home network](home-network.md).
+
+**Rollback to the Xfinity gateway (the ASUS is gone for now):**
+
+1. **Power off the ASUS.** Unplug it.
+2. **Turn Bridge mode OFF on the Xfinity gateway.** Xfinity app → the gateway → *Advanced settings* →
+   *Bridge mode* off. Or the gateway admin page. Last resort: the reset pinhole on the gateway. It
+   resets the gateway's Wi-Fi name and password to the ones on its label.
+3. **Move the Firewalla WAN cable** from the ASUS to a **LAN port of the gateway**. The Spark and the
+   printer join the gateway Wi-Fi again (the Spark's cable can go to a gateway LAN port too).
+4. **The Firewalla WAN address changes.** Read the new one in the Firewalla app (*Network Manager → WAN*)
+   or in the gateway's client list. Then on the workstation:
+   - set `Endpoint = <new Firewalla WAN address>:51820` in the `workstation` WireGuard profile and
+     re-activate it;
+   - run `ipconfig /flushdns`;
+   - expect the Cloudflare tunnel pods to drop for a few minutes.
+5. **Check:** `ping 192.0.2.1` from the workstation over the tunnel; `make verify` later.
+6. **AdGuard for the house is off** while the gateway is the router (it cannot hand out DNS). The lab is
+   not affected ([adguard](adguard.md)).
+
+**The reverse: a replacement router of any brand (the old ASUS is dead, a new one arrives):**
+
+1. **Bridge mode stays ON** on the Xfinity gateway. Do not touch it.
+2. Cable: gateway LAN port → the new router's WAN port; the new router's LAN port → the Firewalla WAN port.
+3. Set the new router's **LAN to the same home subnet** as before, with the same router address
+   (`198.51.100.1`). Then nothing else has to change.
+4. **Re-create the three DHCP reservations** by MAC: the Firewalla WAN (back to the same address, so the
+   WireGuard endpoint stays valid), the Spark's cable port and the Bambu printer
+   ([home network](home-network.md#reservations)).
+5. **DNS on the router:** server 1 = the Firewalla WAN address (the door), server 2 = `94.140.14.14`.
+   Check that nothing on the router forces another resolver.
+6. Set Wi-Fi: 5 GHz 80 MHz, DFS off. Put the Wi-Fi name and password back (from your password manager).
+7. Check: a home device resolves `doubleclick.net` as `0.0.0.0`; the `workstation` tunnel works. If the
+   Firewalla WAN address is different, do step 4 of the rollback above.
 
 ---
 
@@ -821,7 +871,7 @@ What must exist **outside the lab and outside Infisical**: printed, or on offlin
 | Backblaze, **Cloudflare**, **Tailscale** (its identity provider) and **GitHub** logins + 2FA **recovery codes** | A3-A6 |
 | The **Vaultwarden master password** + its 2FA recovery code (sealed) | the restored vault (E4) |
 | The **OpenTofu state passphrase** (`TOFU_STATE_PASSPHRASE`) | P3 only |
-| The **router admin logins**: the Firewalla app account and the Xfinity gateway | lab LAN, DHCP pool; a replacement Firewalla (D6) |
+| The **router admin logins**: the Firewalla app account, the ASUS and the Xfinity gateway (app account) | lab LAN, DHCP pool; a replacement Firewalla (D6) |
 | **This runbook, printed** (`make dr-pdf`) + the repo URL | everything |
 | Optional: the PBS encryption key (if enabled); the private key of the Infisical export (if used) | E3; P3 |
 

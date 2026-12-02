@@ -27,7 +27,7 @@ from USB installs through to running apps:
 | Secrets (none in git, not even encrypted) | **Infisical** → Ansible lookups, OpenTofu provider (ephemeral), External Secrets Operator | [`docs/secrets.md`](docs/secrets.md), `k8s/secrets/` |
 | Derived credentials (Tailscale auth keys, the cluster's Infisical identity) from five root credentials | OpenTofu (tailscale, infisical) + `make gen-secrets` | `tofu/bootstrap/`, `scripts/gen_secrets.py` |
 | Tripwire: decoy listeners on the lab LAN plus planted canary credentials; any touch alerts HQ, one per source per 10 min | Flux (DaemonSet), HQ's lab webhook | `k8s/apps/tripwire/`, [`docs/tripwire.md`](docs/tripwire.md) |
-| AdGuard Home: ad-blocking DNS for the home network (DoH/DoT upstreams, DNSSEC, lab names kept); DNS on the k8s API VIP, reached by the house through a DNS-only door on the Firewalla WAN address (ASUS DNS 1, public AdGuard as fail-open DNS 2); web UI tailnet-only (`http://adguard`) | Flux (Deployment), ExternalSecret, NFS PVC, NetworkPolicy; Firewalla script + cron | `k8s/apps/adguard/`, [`docs/adguard.md`](docs/adguard.md) |
+| AdGuard Home: ad-blocking DNS for the home network (DoH/DoT upstreams, DNSSEC, lab names kept); DNS on the k8s API VIP, reached by the house through a DNS-only door on the Firewalla WAN address ([home network](docs/home-network.md)) (ASUS DNS 1, public AdGuard as fail-open DNS 2); web UI tailnet-only (`http://adguard`) | Flux (Deployment), ExternalSecret, NFS PVC, NetworkPolicy; Firewalla script + cron | `k8s/apps/adguard/`, [`docs/adguard.md`](docs/adguard.md) |
 | Gates and self-checks: preflight, confirmations, monthly restore tests, alerts to one webhook | make, CronJobs, Alertmanager | `scripts/preflight.py`, `scripts/verify.py`, `k8s/apps/backups/maintenance.yaml`, `k8s/infrastructure/configs/alerts.yaml` |
 | Public-repo guards, CI, dependency updates | gitleaks, `make lint` on every PR, Renovate | `.gitleaks.toml`, `.github/workflows/{ci,security}.yml`, `renovate.json` |
 | Things that can't be automated | Docs | [`docs/manual-steps.md`](docs/manual-steps.md) |
@@ -198,7 +198,7 @@ Traefik matches the Host header against the app's generated IngressRoute →
 the app Service. For Jellyfin (the only app outside Kubernetes), that Service is a selector-less
 Service with an EndpointSlice pointing at the LXC's lab IP.
 Nothing on the LAN listens for the internet, and neither router (the Firewalla in front of the
-lab, the Xfinity in front of it) has port forwards. Admin access (Proxmox, SSH, talosctl,
+lab, the ASUS in front of it; the Xfinity gateway is a bridge-mode modem) has port forwards. Admin access (Proxmox, SSH, talosctl,
 kubectl) goes over Tailscale, or from the admin workstation's wired lab NIC. Home devices
 reach the lab and the NAS only over Tailscale ([manual steps §4a](docs/manual-steps.md#4a-reaching-the-lab-from-the-home-network)).
 
@@ -375,7 +375,7 @@ octet. A VLAN is only needed if a managed switch is added ([manual steps §5](do
 6. If the subnet changed, also update: the corosync link addresses (`pvecm`;
    see the Proxmox docs "Separate cluster network"), the NAS address, its NFS allow rule and
    "Network UPS slave" IP, the admin workstation's lab NIC, and the Tailscale route
-   approval ([manual steps §2-§4a](docs/manual-steps.md#2-firewalla-lab-router-and-the-xfinity-gateway)).
+   approval ([manual steps §2-§4a](docs/manual-steps.md#2-firewalla-lab-router-the-asus-and-the-xfinity-gateway)).
 
 On a **fresh build** (nothing installed yet) steps 3-5 are simply part of `make up`. The installer
 itself always runs untagged; install on a native/untagged port.
