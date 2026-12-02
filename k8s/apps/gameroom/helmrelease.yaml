@@ -61,7 +61,7 @@ spec:
               repository: ghcr.io/devartech/the-gameroom
               # <game repo commit sha>@sha256:<digest> from the image workflow's job summary.
               # Bumped by hand at a quiet time (Renovate cannot read the private package).
-              tag: 3de2f7ec3ac3ad041043806ce7c659c69e3fabf7@sha256:939a7570bf839b43405b8dd9d049b5e9044669a48b8b634c4ec4520bf8ec39f0
+              tag: 9cfb94910506a5cfd15d51fcae605ad0a098855c@sha256:673f166f12be59fb7519f15f1c0ac61396a3935536ffbd34ef0ab074da95bf85
             env:
               TZ: ${timezone}
               NODE_ENV: production
