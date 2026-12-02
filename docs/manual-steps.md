@@ -309,10 +309,6 @@ prerequisites below. Do not create the tunnel or hostnames in the dashboard: Ope
    they can't complete the Access login. If `/settings/CLOUDFLARE_ACCESS_APPS` still lists an app
    that is no longer in `/apps.yaml` (for example `homeassistant`, removed 2026-11-23), remove that
    entry first: `make cf-plan` refuses unknown apps.
-   **`access: required` apps** (Budgeteer): their emails come ONLY from their own key
-   `/settings/CLOUDFLARE_ACCESS_EMAILS_<NAME>` (comma-separated), never from `CLOUDFLARE_ACCESS_APPS`. Until it
-   is set, `make cf-plan` skips the app (no DNS record, no tunnel rule) and warns; a plan that would publish it
-   without its Access app fails ([budgeteer](budgeteer.md#public-access-cloudflare-access)).
    **Never put `vault` (Vaultwarden) behind Access.** The Bitwarden mobile, desktop and
    browser-extension clients talk to the server directly and can't pass an Access login.
    `/apps.yaml` marks it `access: never`, so `make cf-plan` **fails** if it is listed. Its

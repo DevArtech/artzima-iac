@@ -84,11 +84,6 @@ def referenced() -> set[tuple[str, str]]:
                 refs.add((blk.group(2), key))
         for m in re.finditer(r'(?:settings\[|secrets\[|lookup\(local\.settings,\s*)"([A-Z0-9_]+)"', text):
             refs.add(("/settings", m.group(1)))
-    # tofu/cloudflare: each /apps.yaml `access: required` app reads its allowed emails from
-    # /settings/CLOUDFLARE_ACCESS_EMAILS_<NAME> (key name built in main.tf, so not found above).
-    for a in labdata.load_apps()["apps"]:
-        if a.get("access") == "required":
-            refs.add(("/settings", f"CLOUDFLARE_ACCESS_EMAILS_{a['name'].upper()}"))
     # Makefile: --set / --optional VAR=/folder/KEY
     make = "\n".join(line for line in ((REPO / "Makefile").read_text() + "\n" + (REPO / "mk/targets.mk").read_text()).splitlines()
                      if not line.lstrip().startswith("#"))
@@ -98,7 +93,7 @@ def referenced() -> set[tuple[str, str]]:
     return refs
 
 
-GEN_SPEC = re.compile(r"^(hex:\d+|base64:\d+|literal:.+|empty|argon2id-of:/\S+|bcrypt-b64-of:/\S+|copy-of:/\S+|gameroom-scrypt-of:/\S+)$")
+GEN_SPEC = re.compile(r"^(hex:\d+|base64:\d+|literal:.+|empty|argon2id-of:/\S+|bcrypt-b64-of:/\S+|copy-of:/\S+|gameroom-scrypt-of:/\S+|budgeteer-scrypt-of:/\S+)$")
 
 
 def check_specs(secrets: dict) -> list[str]:

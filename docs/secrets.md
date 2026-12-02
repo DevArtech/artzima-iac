@@ -111,7 +111,7 @@ Each key's `by:` (operator / generated / automation) and `generate:` recipe is i
 /k8s/vaultwarden      |  Vaultwarden admin token hash, backup passphrase, optional SMTP
 /k8s/paperless        |  Paperless-ngx secret key + initial admin
 /k8s/gameroom         |  the Gameroom owner: username copy + scrypt hash (never the password)
-/k8s/budgeteer        |  Budgeteer's BUDGETEER_SECRET (seals its stored source logins)
+/k8s/budgeteer        |  Budgeteer: BUDGETEER_SECRET + the pre-seeded admin (name copies, password hash)
 /k8s/backup          |   off-site backups: B2 backup + maintenance keys (tofu/backblaze), restic password
 /k8s/settings        /   the cluster's copy of PUBLIC_DOMAIN (make secrets-migrate-k8s keeps it equal)
 ```
@@ -149,7 +149,6 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 | `/settings/ADMIN_SSH_KEYS` | root SSH **public** keys, one per line | you | Ansible `common`, OpenTofu (LXC root keys), answer files |
 | `/settings/CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID` | dashboard → domain → Overview | you | `tofu/cloudflare` |
 | `/settings/CLOUDFLARE_ACCESS_APPS` | optional JSON, e.g. `[{"app":"grafana","emails":["you@…"]}]`; absent = no Access | you | `tofu/cloudflare` |
-| `/settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER` | the ONLY addresses allowed past Cloudflare Access to `budgeteer.<domain>`, comma-separated (yours and your fiancée's). Absent or empty = Budgeteer is **not published** at all (`/apps.yaml` `access: required`) | you | `tofu/cloudflare` |
 | `/bare-metal/ROOT_PASSWORD_HASHED` | optional `mkpasswd -m yescrypt` hash; absent = root is SSH-key-only | you | answer server (in memory) |
 | `/tofu/CLOUDFLARE_API_TOKEN` | **root #2**: Tunnel Edit, Access Apps and Policies Edit, Zone DNS Edit | you | `tofu/cloudflare` (ephemeral) |
 | `/tofu/B2_ADMIN_KEY_ID`, `B2_ADMIN_APPLICATION_KEY` | **root #4**: may manage buckets (incl. retention/Object Lock) and keys ([OPERATOR-SETUP A2](OPERATOR-SETUP.md#a2-accounts-and-the-other-four-root-credentials)) | you | `tofu/backblaze` (ephemeral) |
@@ -186,6 +185,8 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 | `/k8s/media/JELLYFIN_ADMIN_USER`, `JELLYFIN_ADMIN_PASSWORD` | the cluster's copies of `/operator/JELLYFIN_ADMIN_*` (`mirror_of`), rewritten by every `make jellyfin` when they differ; the wiring Job signs in to Seerr with them once (Seerr's setup) | `make jellyfin` | ESO → `media/jellyfin-admin` |
 | `/operator/GAMEROOM_OWNER_USERNAME`, `GAMEROOM_OWNER_PASSWORD` | the Gameroom owner login, **yours** (password manager) | you | nothing (the copies below are) |
 | `/k8s/gameroom/OWNER_USERNAME`, `OWNER_PASSWORD_HASH` | `copy-of:` the username; `gameroom-scrypt-of:` the password (`scrypt:ln=16,r=8,p=2:<salt>:<key>`), made **once**: to rotate, delete the key and rerun `make gen-secrets` ([gameroom](gameroom.md#rotate-the-owner-password-or-rename-the-owner)) | gen | ESO → `gameroom/gameroom` |
+| `/operator/BUDGETEER_ADMIN_NAME`, `BUDGETEER_ADMIN_PASSWORD`, `BUDGETEER_HOUSEHOLD_NAME` | Budgeteer's pre-seeded admin, **yours** (password manager) | you | nothing (the copies below are) |
+| `/k8s/budgeteer/ADMIN_NAME`, `HOUSEHOLD_NAME`, `ADMIN_PASSWORD_HASH` | `copy-of:` the two names; `budgeteer-scrypt-of:` the password (`scrypt$16384$<salt>$<key>`, the app's own format), made **once**; used only when the app starts on an empty database ([budgeteer](budgeteer.md#the-admin-is-pre-created-no-first-visitor-becomes-admin)) | gen | ESO → `budgeteer/budgeteer` |
 | `/k8s/budgeteer/BUDGETEER_SECRET` | base64:48, made **once**: seals the SimpleFIN access, Paperless token and IMAP password Budgeteer stores. Not on the PVC; losing it means reconnecting those three sources, never losing budget data ([budgeteer](budgeteer.md#backup-and-restore)) | gen | ESO → `budgeteer/budgeteer` |
 | `/k8s/paperless/SECRET_KEY`, `ADMIN_USER`, `ADMIN_PASSWORD` | base64:48, `admin`, base64:24 (first start only) | gen | ESO → `paperless/paperless` |
 | `/k8s/backup/RESTIC_PASSWORD` | base64:48: every VolSync repo. **Keep a copy outside the lab** | gen | `<pvc>-restic` Secrets, `restic-maint` |

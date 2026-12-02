@@ -1052,7 +1052,7 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
   LAN, NAS, nodes, pods, the API or the tailnet). Webhooks: https on the internet only until a rule is added.
 - **Undo:** [budgeteer](budgeteer.md#undo).
 
-## Budgeteer public, only behind Cloudflare Access (2026-12-01, later the same day)
+## Budgeteer public, only behind Cloudflare Access (2026-12-01, later the same day) — SUPERSEDED, see below
 
 - **Decision:** the operator's fiancée is not on the tailnet, so Budgeteer also gets `https://budgeteer.<domain>`
   through the tunnel, **only** behind Cloudflare Access (email one-time PIN) for exactly two addresses kept in
@@ -1070,4 +1070,23 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
   the tailnet's plain-http login, because browsers drop `Secure` cookies over http.
 - **Not in code:** the One-time PIN login method. The API token lacks the "Access: Organizations, Identity
   Providers, and Groups" permission; turning it on is one dashboard click, as for any Access app here.
+- **Undo:** [budgeteer](budgeteer.md#undo).
+
+## Budgeteer public with its own login, admin pre-seeded (2026-12-01, final)
+
+- **Decision (operator, 17:20):** `https://budgeteer.<domain>` through the tunnel with **no Cloudflare Access**
+  ("the app's financial access is read only"); Budgeteer's own login is the gate. Replaces the Access plan above
+  before it was applied: the `access: required` tofu logic was removed again (nothing used it), nothing was ever
+  created at Cloudflare for it.
+- **The first-run window is removed in the app, not raced:** Budgeteer `0889a8b` seeds the household and its admin
+  at the first start of an empty database from `BUDGETEER_HOUSEHOLD_NAME`, `BUDGETEER_ADMIN_NAME` and
+  `BUDGETEER_ADMIN_PASSWORD_HASH` (the app's own `scrypt$16384$<salt>$<key>`), and answers 404 for setup while
+  any of them is set (503 if they are wrong). Same pattern as the Gameroom owner: the operator keeps the password
+  in `/operator`; `make gen-secrets` stores name copies and a hash once (`budgeteer-scrypt-of:`, test vector shared
+  with the app's tests). Unlike the Gameroom, an existing household is never re-seeded, so the password can be
+  changed in the app.
+- **Kept:** `setup_paths: [/setup, /api/setup]` (403 through the tunnel) as a second lock; the tailnet Service;
+  the egress wall (ingress now from Traefik too).
+- **Residual risk accepted:** online password guessing against a public login (per-name throttle only, no 2FA in
+  the app). Mitigation if needed later: Cloudflare Access or a Cloudflare rate-limit rule on `/api/login`.
 - **Undo:** [budgeteer](budgeteer.md#undo).

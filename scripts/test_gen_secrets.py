@@ -64,6 +64,42 @@ class GameroomScrypt(unittest.TestCase):
         self.assertEqual(gen_secrets.gameroom_scrypt(VECTOR_PASSWORD, salt), h)
 
 
+# Shared with DevArtech/budgeteer src/lib/server/seed.test.ts (VECTOR_PASSWORD / VECTOR_HASH): the app
+# verifies this exact string against this password. The password is made up for the vector only.
+BG_VECTOR_PASSWORD = "Budgeteer test vector: caf\u00e9 au lait 42"
+BG_VECTOR_SALT = bytes(range(16))
+BG_VECTOR_HASH = "scrypt$16384$AAECAwQFBgcICQoLDA0ODw$7ppe7OuFsYyVThSslELY09lGc8nbs2_fsWCBt0LwShw"
+BG_FORMAT = re.compile(r"^scrypt\$16384\$[A-Za-z0-9_-]{22}\$[A-Za-z0-9_-]{43}$")  # the app's isPasswordHash
+
+
+class BudgeteerScrypt(unittest.TestCase):
+    def test_vector(self):
+        self.assertEqual(gen_secrets.budgeteer_scrypt(BG_VECTOR_PASSWORD, BG_VECTOR_SALT), BG_VECTOR_HASH)
+
+    def test_random_salt_format_and_verifies(self):
+        a = gen_secrets.budgeteer_scrypt("fictional-value-one")
+        b = gen_secrets.budgeteer_scrypt("fictional-value-one")
+        for h in (a, b):
+            self.assertRegex(h, BG_FORMAT)
+        self.assertNotEqual(a, b)  # fresh salt per hash
+        _, _, salt, key = a.split("$")
+        self.assertEqual(len(b64d(salt)), 16)
+        again = hashlib.scrypt(b"fictional-value-one", salt=b64d(salt), n=2**14, r=8, p=1, dklen=32)
+        self.assertEqual(b64d(key), again)
+
+    def test_generate_spec(self):
+        seen = []
+
+        def read_source(path):
+            seen.append(path)
+            return BG_VECTOR_PASSWORD
+
+        h = gen_secrets.generate("budgeteer-scrypt-of:/operator/BUDGETEER_ADMIN_PASSWORD", read_source)
+        self.assertEqual(seen, ["/operator/BUDGETEER_ADMIN_PASSWORD"])
+        self.assertRegex(h, BG_FORMAT)
+        self.assertEqual(gen_secrets.budgeteer_scrypt(BG_VECTOR_PASSWORD, b64d(h.split("$")[2])), h)
+
+
 class CopyOf(unittest.TestCase):
     def test_copy(self):
         self.assertEqual(gen_secrets.generate("copy-of:/operator/X", {"/operator/X": "fictional-value-u"}.get),

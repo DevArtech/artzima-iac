@@ -396,13 +396,12 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
   one tunnel rule, one DNS record). Then sign in at `https://gameroom.<domain>`, **Front desk** → turn on
   **Gameroom open** and **Enrollment open** ([gameroom](gameroom.md#first-start-open-the-gameroom)). It is public
   with no Cloudflare Access: the app's sign-in is the gate.
-- [ ] **Budgeteer (since 2026-12-01), FIRST THING:** open <http://budgeteer> on a tailnet device and create the
-  household: the **first person to open it becomes the admin**, so be first. Then connect Paperless (address
-  `http://paperless`, token `/operator/PAPERLESS_API_TOKEN`), SimpleFIN (setup token) and the bills mailbox (Gmail
-  app password) ([budgeteer](budgeteer.md#first-start-create-the-household-you-first-over-the-tailnet)).
-  **Public for your fiancée:** Zero Trust → Settings → Authentication → add **One-time PIN**; put both email
-  addresses in Infisical `/settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER`; add her in Settings → People; then
-  `make cf-plan cf-apply` ([public access](budgeteer.md#public-access-cloudflare-access)).
+- [ ] **Budgeteer (since 2026-12-01):** your login is `/operator/BUDGETEER_ADMIN_NAME` / `_PASSWORD` (+
+  `BUDGETEER_HOUSEHOLD_NAME`); the app pre-creates you as admin from a copy of the names and a hash, so there is
+  no setup page. Sign in at `https://budgeteer.<domain>` (or `http://budgeteer` on the tailnet), add Amelie in
+  Settings → People, then connect Paperless (address `http://paperless`, token `/operator/PAPERLESS_API_TOKEN`),
+  SimpleFIN (setup token) and the bills mailbox (Gmail app password) ([budgeteer](budgeteer.md)). Changing your
+  password later: in the app (Settings → Password), then update `/operator/BUDGETEER_ADMIN_PASSWORD`.
 - [ ] **Grafana:** `https://grafana.<domain>` with your login (`/k8s/monitoring/GRAFANA_ADMIN_*`);
   the home dashboard is "artzima: overview", the rest in folders Hosts / Platform / Databases
   ([manual steps §15](manual-steps.md#15-grafana)).

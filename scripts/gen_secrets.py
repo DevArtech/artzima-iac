@@ -41,6 +41,17 @@ def gameroom_scrypt(password: str, salt: bytes | None = None) -> str:
     return f"scrypt:ln=16,r=8,p=2:{_b64url(salt)}:{_b64url(key)}"
 
 
+def budgeteer_scrypt(password: str, salt: bytes | None = None) -> str:
+    """Budgeteer's stored password hash (its src/lib/server/crypto.ts hashPassword):
+    scrypt$16384$<salt>$<key>: N=2^14, r=8, p=1, dkLen 32, 16 random salt bytes, base64url without
+    padding, password as UTF-8 exactly as typed (no normalisation: the app does none). The app
+    accepts only this cost (isPasswordHash). Test vector shared with the app's seed.test.ts:
+    scripts/test_gen_secrets.py."""
+    salt = rnd.token_bytes(16) if salt is None else salt
+    key = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1, dklen=32)
+    return f"scrypt${2**14}${_b64url(salt)}${_b64url(key)}"
+
+
 def generate(spec: str, read_source) -> str:
     kind, _, arg = spec.partition(":")
     if kind == "hex":
@@ -59,6 +70,8 @@ def generate(spec: str, read_source) -> str:
         return read_source(arg)
     if kind == "gameroom-scrypt-of":
         return gameroom_scrypt(read_source(arg))
+    if kind == "budgeteer-scrypt-of":
+        return budgeteer_scrypt(read_source(arg))
     if kind == "argon2id-of":
         from argon2 import PasswordHasher  # pinned in scripts/install-tools.sh
         # Vaultwarden's `vaultwarden hash` default ("bitwarden" preset): m=65540 KiB, t=3, p=4.

@@ -11,10 +11,6 @@
 #                            "Public first-run pages")
 #   access: never         -> Cloudflare Access may NOT be put in front (tofu/cloudflare
 #                            fails the plan); default "optional"
-#   access: required      -> published ONLY behind Cloudflare Access: tofu/cloudflare reads the
-#                            allowed emails from Infisical /settings/CLOUDFLARE_ACCESS_EMAILS_<NAME>
-#                            (comma-separated) and, while that is empty or absent, SKIPS the app
-#                            entirely (no DNS record, no tunnel rule; `make cf-plan` warns)
 #
 # Each entry becomes, with no other edit:
 #   - a Traefik IngressRoute  <name>.<domain> -> <namespace>/<service>:<port>
@@ -78,16 +74,14 @@ apps:
     namespace: gameroom
     service: gameroom
     port: 3001
-  # Budgeteer (docs/budgeteer.md): household budget, REAL FINANCIAL DATA. Public only for the
-  # operator and his fiancée: `access: required` (Cloudflare Access, email one-time code, the two
-  # addresses in Infisical /settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER); the app's own login is the
-  # second layer. Its first-run page/API (whoever posts it first becomes admin) answer 403 through
-  # the tunnel: the household is created over the tailnet (http://budgeteer).
+  # Budgeteer (docs/budgeteer.md): household budget, REAL FINANCIAL DATA (bank access read-only).
+  # NO Cloudflare Access (the operator's decision, 2026-12-01): the app's own login is the gate. Its
+  # admin is PRE-SEEDED at start (Infisical /k8s/budgeteer), so the first-run setup never exists: the
+  # app answers 404 for it, and setup_paths also 403s it through the tunnel (belt and braces).
   - name: budgeteer
     namespace: budgeteer
     service: budgeteer
     port: 80
-    access: required
     setup_paths: [/setup, /api/setup]
   # --- outside Kubernetes (Service + EndpointSlice in k8s/apps/external) ---
   # Jellyfin's wizard API is /Startup/* (the web wizard is a #/ route, never sent to the

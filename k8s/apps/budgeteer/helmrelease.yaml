@@ -3,20 +3,22 @@
 # ghcr.io/devartech/budgeteer built by that repo's own Actions). REAL FINANCIAL DATA.
 # Two ways in (guide: docs/budgeteer.md):
 #   - tailnet: the Service `budgeteer`, exposed by the Tailscale operator as http://budgeteer;
-#   - public: https://budgeteer.<domain> (/apps.yaml `access: required`): Cloudflare -> tunnel ->
-#     Traefik, ONLY behind Cloudflare Access (two allowed emails, Infisical), app login second.
-#     tofu/cloudflare publishes it only once those emails exist.
+#   - public: https://budgeteer.<domain> (/apps.yaml): Cloudflare -> tunnel -> Traefik, NO
+#     Cloudflare Access (the operator's decision): the app's own login is the gate.
 #
-# First start: the FIRST person to open it creates the household and becomes its admin. The
-# operator does that over the tailnet; /setup and /api/setup answer 403 through the tunnel
-# (/apps.yaml setup_paths), so the public host can never be the first visitor.
+# The admin is PRE-SEEDED: at the first start of an empty server the app creates the household and
+# its admin from BUDGETEER_HOUSEHOLD_NAME / _ADMIN_NAME / _ADMIN_PASSWORD_HASH (Infisical
+# /k8s/budgeteer: name copies + the app-format scrypt hash; the password stays in /operator). While
+# they are set, /setup and /api/setup answer 404 (and 403 through the tunnel, /apps.yaml
+# setup_paths): there is no "first visitor becomes admin" window. A later start changes nothing, so
+# a password changed in the app stays.
 #
 # State: /app/data on an nfs-artnas PVC (Retain): budgeteer.db (SQLite) + snapshots/ (a consistent
 # daily copy, BUDGETEER_SNAPSHOTS), backed up nightly by VolSync (backups.yml). NFSv3: journal mode
 # DELETE, not WAL; one replica, one connection. Stored source secrets (SimpleFIN access, Paperless
 # token, IMAP password) are sealed with BUDGETEER_SECRET (Infisical /k8s/budgeteer, never on the PVC).
 # Hardening: uid/gid 1000 (the image's `node` user), no capabilities, read-only root filesystem, no
-# service-account token, egress wall + Tailscale-only ingress (networkpolicy.yaml).
+# service-account token, egress wall + ingress only from its Tailscale proxy and Traefik (networkpolicy.yaml).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -63,7 +65,7 @@ spec:
               repository: ghcr.io/devartech/budgeteer
               # <budgeteer commit sha>@sha256:<digest> from the image workflow's job summary.
               # Bumped by hand (Renovate cannot read the private package).
-              tag: 9233beaecf3a46d4ed7740a757e721903a878fd1@sha256:7b4b4d18f5763370a837e3eaa589e34b35a6801d4f27f541dbebc149b7916790
+              tag: 0889a8bab76340abd1a0eed0de8e4353a5828e44@sha256:50b4264e64fb82aecf8b82a58a721c01282bb9729313c50b1bf216ba22fae5bc
             env:
               TZ: ${timezone}
               NODE_ENV: production
@@ -83,6 +85,22 @@ spec:
                   secretKeyRef:
                     name: budgeteer
                     key: BUDGETEER_SECRET
+              # Admin pre-seed (read at start; ignored once a household exists).
+              BUDGETEER_HOUSEHOLD_NAME:
+                valueFrom:
+                  secretKeyRef:
+                    name: budgeteer
+                    key: HOUSEHOLD_NAME
+              BUDGETEER_ADMIN_NAME:
+                valueFrom:
+                  secretKeyRef:
+                    name: budgeteer
+                    key: ADMIN_NAME
+              BUDGETEER_ADMIN_PASSWORD_HASH:
+                valueFrom:
+                  secretKeyRef:
+                    name: budgeteer
+                    key: ADMIN_PASSWORD_HASH
             probes:
               liveness:
                 enabled: true
