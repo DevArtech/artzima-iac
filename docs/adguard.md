@@ -160,6 +160,27 @@ Firewalla has **one door**: its own home-side (WAN) address, port 53, UDP and TC
   `rm ~/.firewalla/config/post_main.d/adguard-home-dns.sh ~/.firewalla/config/crontab/adguard-home-dns` and
   `crontab -l | grep -v adguard-home-dns | crontab -`. Do the ASUS undo first, or the house briefly uses DNS 2 only.
 
+## Switching the DNS server later (for example Technitium)
+
+The house and the Firewalla never point at "AdGuard": they point at a **generic DNS address**, the lab's k8s API VIP
+on port 53 (`192.0.2.110:53`). Whatever answers there is the home DNS. So a swap only touches the cluster.
+
+- **What stays:** the Firewalla door (it forwards to `192.0.2.110:53`, nothing AdGuard-specific; the script and
+  rule tag are still named `adguard-home-dns`, just a name), the ASUS DNS entries (Server1 = the Firewalla's
+  home-side address, Server2 = a public fallback), and the lab's own DNS (Firewalla → Quad9/Cloudflare).
+- **What moves:** the app behind the address: its folder `k8s/apps/<new>/` (Deployment, PVC, NetworkPolicy, tailnet
+  UI Service), its `externalIPs` Service on the VIP port 53 UDP+TCP (same shape as `adguard-dns`), its namespace
+  and its secrets (`k8s/secrets/<new>/`, manifest keys, `/operator` login).
+- **Order (no gap for the house, which falls back to DNS 2 anyway):**
+  1. Deploy the new server with its Service on a **test port** of the VIP (or no externalIP) and test it from a lab host.
+  2. In one commit: remove AdGuard's `adguard-dns` Service (or the whole app, see "Delete the app" below) and move the
+     new Service to port 53. Only one Service may own VIP:53.
+  3. Its NetworkPolicy must admit DNS from anywhere (home queries arrive as a node address after the Service DNAT),
+     and its egress needs the upstreams (443/853/53 to the internet), as AdGuard's does.
+  4. Re-test from the home side: `dig @198.51.100.112 example.com` and a blocked name.
+- **Optional rename** of the door (cosmetic): on the Firewalla run the script `off`, install it under a new name with
+  a new `TAG`, update its crontab lines, run it `on`. Not needed for a swap.
+
 ### DNS that bypasses it
 
 Anything that does not use the DHCP-supplied DNS ignores AdGuard: **Android "Private DNS"** (set to
