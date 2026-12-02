@@ -61,6 +61,39 @@ Forgot the only admin password: `kubectl -n budgeteer exec deploy/budgeteer -- n
    Password** to choose her own.
 3. Remove or disable her later: Settings → People (disabling signs her out at once).
 
+## API tokens (for G.A.R.T.H.)
+
+Budgeteer `061ae9a` adds a small JSON API at `/api/v1` for programs, with tokens only an admin can make. Full
+reference: `docs/api.md` in the Budgeteer repo. In short: **read** tokens see the summary, transactions, budget,
+categories, bills, review, alerts, accounts, source status and receipt matching (never a source address or
+credential); **write** tokens can also file a transaction under a category, mark a bill paid or unpaid, resolve a
+review item and start a sync, and nothing else (no people, passwords, tokens, settings, connections, import,
+export, delete or backups). Only `Authorization: Bearer` on `/api/v1` counts; the session cookie is refused there and
+a token is refused everywhere else. 120 requests a minute and 10 syncs an hour per token; every request is logged.
+
+**Make the two tokens** (you, signed in as the admin; nobody else can):
+
+1. `https://budgeteer.<domain>` (or `http://budgeteer` on the tailnet) → **Settings → API tokens**.
+2. Name `GARTH read`, **Can: Read**, Expires: your choice (a year is a good default), your password → **Make token**.
+   The token (`bgt_…`) is shown **once**: copy it straight into your password manager, then **I have stored it, hide it**.
+3. Again with name `GARTH write`, **Can: Read and write**.
+4. Never paste a token into a chat, a task, an email or a URL. If one ever is, revoke it (step below) and make a new one.
+
+**Where G.A.R.T.H. keeps them:** in HQ's sealed credential store (`docs/credentials.md` in the HQ repo), never in a
+prompt, a task or the world object. The `budgeteer` tool in HQ is a later task; it will come with a setup script, like
+`scripts/paperless-setup.sh`, that reads each token from your terminal (not from the chat) and stores it with the
+Budgeteer host pinned (`budgeteer` on the tailnet), sending it only in the `Authorization` header. Until then the
+tokens stay in your password manager only.
+
+**Revoke or delete:** Settings → API tokens → **Revoke** (your password): it fails from the next request.
+**Requests made with tokens** there shows the last 200 requests (time, token, method, path, status).
+A token also dies when the admin who made it is disabled or loses admin.
+
+Security notes: tokens are 32 random bytes; only a SHA-256 is stored; a token in the query string is refused;
+bodies are JSON up to 4 KB with known fields only; errors are JSON without stack traces. The API is reachable on
+the public name as well as the tailnet; G.A.R.T.H. should use `http://budgeteer` on the tailnet. To keep it off the
+internet entirely, a Cloudflare WAF rule blocking `/api/v1` on `budgeteer.<domain>` would do it (not set up).
+
 ## Connect the sources (Integrations, admin only)
 
 ### Paperless-ngx (receipts and bills)
@@ -120,6 +153,7 @@ Full report: `/tmp/budgeteer-security.md` on the workstation at deploy time; the
   `BUDGETEER_SECRET`, which is **not** on the PVC.
 - Server addresses an admin types (Paperless, IMAP, webhook) are fetched by the server. The wall is the backstop:
   the pod cannot reach the Kubernetes API, nodes, NAS, LAN, other pods or the tailnet (tested at deploy).
+- API tokens (Budgeteer `061ae9a`): see [API tokens](#api-tokens-for-garth).
 - Fixed before deploy (Budgeteer commits `bac70bd`, `3bb658a`, `9233bea`, `0889a8b`): journal mode for NFS, daily
   consistent snapshots, owner-only files, a password change signs out your other sessions, a cap on the sign-in
   throttle table, image hardening, the cookie's `Secure` flag from the real scheme, the admin pre-seed (no setup
