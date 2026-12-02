@@ -74,7 +74,7 @@ a token is refused everywhere else. 120 requests a minute and 10 syncs an hour p
 **Make the two tokens** (you, signed in as the admin; nobody else can):
 
 1. `https://budgeteer.<domain>` (or `http://budgeteer` on the tailnet) → **Settings → API tokens**.
-2. Name `GARTH read`, **Can: Read**, Expires: your choice (a year is a good default), your password → **Make token**.
+2. Name `GARTH read`, **Can: Read**, Expires: your choice (a year is a good default) → **Make token** (no password is asked; a signed-in admin session is enough).
    The token (`bgt_…`) is shown **once**: copy it straight into your password manager, then **I have stored it, hide it**.
 3. Again with name `GARTH write`, **Can: Read and write**.
 4. Never paste a token into a chat, a task, an email or a URL. If one ever is, revoke it (step below) and make a new one.
