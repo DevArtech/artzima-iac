@@ -65,7 +65,7 @@ spec:
               repository: ghcr.io/devartech/budgeteer
               # <budgeteer commit sha>@sha256:<digest> from the image workflow's job summary.
               # Bumped by hand (Renovate cannot read the private package).
-              tag: 6412b9bf0174835aa0a50c3686970cf044ecd364@sha256:409ed4bac4b4460aa59b73362bc9ed2c8d8c7b8342a1a900f943674d80c4f7b0
+              tag: 41380b28c8a2e5414d6e9e8f384ba0bc9b4b8998@sha256:09236af59f4f2e1cd1c9f3bb9bbe245a04bc4970519486fb4a341da6b80bdbeb
             env:
               TZ: ${timezone}
               NODE_ENV: production
