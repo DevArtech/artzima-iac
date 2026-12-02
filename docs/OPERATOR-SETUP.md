@@ -399,7 +399,10 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
 - [ ] **Budgeteer (since 2026-12-01), FIRST THING:** open <http://budgeteer> on a tailnet device and create the
   household: the **first person to open it becomes the admin**, so be first. Then connect Paperless (address
   `http://paperless`, token `/operator/PAPERLESS_API_TOKEN`), SimpleFIN (setup token) and the bills mailbox (Gmail
-  app password) ([budgeteer](budgeteer.md#first-start-create-the-household-you-first)).
+  app password) ([budgeteer](budgeteer.md#first-start-create-the-household-you-first-over-the-tailnet)).
+  **Public for your fiancée:** Zero Trust → Settings → Authentication → add **One-time PIN**; put both email
+  addresses in Infisical `/settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER`; add her in Settings → People; then
+  `make cf-plan cf-apply` ([public access](budgeteer.md#public-access-cloudflare-access)).
 - [ ] **Grafana:** `https://grafana.<domain>` with your login (`/k8s/monitoring/GRAFANA_ADMIN_*`);
   the home dashboard is "artzima: overview", the rest in folders Hosts / Platform / Databases
   ([manual steps §15](manual-steps.md#15-grafana)).

@@ -18,6 +18,8 @@ mock_provider "infisical" {
         PUBLIC_DOMAIN         = { value = "example.test", comment = "", secret_type = "shared" }
         CLOUDFLARE_ACCOUNT_ID = { value = "test-account", comment = "", secret_type = "shared" }
         CLOUDFLARE_ZONE_ID    = { value = "test-zone", comment = "", secret_type = "shared" }
+        # apps.yaml `access: required` apps are skipped (and warned about) without their emails.
+        CLOUDFLARE_ACCESS_EMAILS_BUDGETEER = { value = "operator@example.test", comment = "", secret_type = "shared" }
       }
     }
   }
@@ -59,8 +61,8 @@ run "one_rule_and_record_per_app" {
     error_message = "tunnel must be remotely managed"
   }
   assert {
-    condition     = length(cloudflare_zero_trust_access_application.app) == 0
-    error_message = "no Access apps by default"
+    condition     = sort(keys(cloudflare_zero_trust_access_application.app)) == sort(local.access_required)
+    error_message = "by default, Access apps only for the apps.yaml `access: required` apps"
   }
   assert {
     condition     = alltrue([for h in values(local.apps) : endswith(h, ".example.test")])
@@ -85,15 +87,16 @@ run "access_from_infisical_json" {
     target = data.infisical_secrets.settings
     values = {
       secrets = {
-        PUBLIC_DOMAIN          = { value = "example.test", comment = "", secret_type = "shared" }
-        CLOUDFLARE_ACCOUNT_ID  = { value = "test-account", comment = "", secret_type = "shared" }
-        CLOUDFLARE_ZONE_ID     = { value = "test-zone", comment = "", secret_type = "shared" }
-        CLOUDFLARE_ACCESS_APPS = { value = "[{\"app\":\"grafana\",\"emails\":[\"operator@example.test\"]}]", comment = "", secret_type = "shared" }
+        PUBLIC_DOMAIN                      = { value = "example.test", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ACCOUNT_ID              = { value = "test-account", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ZONE_ID                 = { value = "test-zone", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ACCESS_APPS             = { value = "[{\"app\":\"grafana\",\"emails\":[\"operator@example.test\"]}]", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ACCESS_EMAILS_BUDGETEER = { value = "operator@example.test", comment = "", secret_type = "shared" }
       }
     }
   }
   assert {
-    condition     = length(cloudflare_zero_trust_access_application.app) == 1 && contains(keys(cloudflare_zero_trust_access_application.app), "grafana")
+    condition     = contains(keys(cloudflare_zero_trust_access_application.app), "grafana") && length(local.optional_access) == 1
     error_message = "Access apps are read from Infisical /settings/CLOUDFLARE_ACCESS_APPS when the variable is null"
   }
 }
@@ -107,8 +110,8 @@ run "access_for_listed_apps" {
     ]
   }
   assert {
-    condition     = length(cloudflare_zero_trust_access_application.app) == 2
-    error_message = "one Access application per access_apps entry"
+    condition     = length(cloudflare_zero_trust_access_application.app) == 2 + length(local.access_required)
+    error_message = "one Access application per access_apps entry (plus the access: required apps)"
   }
   assert {
     condition     = cloudflare_zero_trust_access_application.app["wizarr"].session_duration == "8h"
@@ -130,4 +133,64 @@ run "access_refused_for_access_never_app" {
     access_apps = [{ app = "vault", emails = ["operator@example.test"] }]
   }
   expect_failures = [cloudflare_zero_trust_access_policy.app]
+}
+
+# apps.yaml `access: required` (budgeteer): never public without its Access app.
+run "access_required_app_is_skipped_without_emails" {
+  command         = plan
+  expect_failures = [check.access_pending]
+  override_data {
+    target = data.infisical_secrets.settings
+    values = {
+      secrets = {
+        PUBLIC_DOMAIN                      = { value = "example.test", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ACCOUNT_ID              = { value = "test-account", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ZONE_ID                 = { value = "test-zone", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ACCESS_EMAILS_BUDGETEER = { value = " , ", comment = "", secret_type = "shared" }
+      }
+    }
+  }
+  assert {
+    condition     = !contains(keys(local.apps), "budgeteer") && !contains(keys(cloudflare_dns_record.app), "budgeteer")
+    error_message = "an access: required app without emails must get no DNS record"
+  }
+  assert {
+    condition     = !anytrue([for r in cloudflare_zero_trust_tunnel_cloudflared_config.artzima.config.ingress : try(r.hostname, "") == "budgeteer.example.test"])
+    error_message = "an access: required app without emails must get no tunnel rule"
+  }
+  assert {
+    condition     = jsonencode(local.access_pending) == jsonencode(["budgeteer"])
+    error_message = "the skipped app is reported in access_pending"
+  }
+}
+
+run "access_required_app_published_with_access" {
+  command = plan
+  variables {
+    # Listing it in the optional list must not widen or replace its own key.
+    access_apps = [{ app = "budgeteer", email_domains = ["example.test"] }]
+  }
+  override_data {
+    target = data.infisical_secrets.settings
+    values = {
+      secrets = {
+        PUBLIC_DOMAIN                      = { value = "example.test", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ACCOUNT_ID              = { value = "test-account", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ZONE_ID                 = { value = "test-zone", comment = "", secret_type = "shared" }
+        CLOUDFLARE_ACCESS_EMAILS_BUDGETEER = { value = " One@Example.test, two@example.test ", comment = "", secret_type = "shared" }
+      }
+    }
+  }
+  assert {
+    condition     = contains(keys(cloudflare_dns_record.app), "budgeteer") && length(local.access_pending) == 0
+    error_message = "with emails set, the app is published"
+  }
+  assert {
+    condition     = cloudflare_zero_trust_access_application.app["budgeteer"].domain == "budgeteer.example.test"
+    error_message = "and protected by its own Access application"
+  }
+  assert {
+    condition     = jsonencode(local.access["budgeteer"].emails) == jsonencode(["one@example.test", "two@example.test"]) && length(local.access["budgeteer"].email_domains) == 0
+    error_message = "allowed: exactly the addresses of its key (trimmed, lower-case), no domains from the optional list"
+  }
 }

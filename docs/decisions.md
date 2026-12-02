@@ -1051,3 +1051,23 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
   NetworkPolicy cannot match SimpleFIN's or Gmail's host names, so 443/993 are open to the public internet (never
   LAN, NAS, nodes, pods, the API or the tailnet). Webhooks: https on the internet only until a rule is added.
 - **Undo:** [budgeteer](budgeteer.md#undo).
+
+## Budgeteer public, only behind Cloudflare Access (2026-12-01, later the same day)
+
+- **Decision:** the operator's fiancée is not on the tailnet, so Budgeteer also gets `https://budgeteer.<domain>`
+  through the tunnel, **only** behind Cloudflare Access (email one-time PIN) for exactly two addresses kept in
+  Infisical `/settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER`. Budgeteer's own login stays the second layer, and the
+  tailnet Service stays the operator's own way in.
+- **New `/apps.yaml` value `access: required`.** tofu/cloudflare publishes such an app (DNS record, tunnel rule)
+  only together with its Access app and policy, and skips it with a warning while its email key is empty. It is in
+  code because any task may run `make cf-apply` (the Gameroom task did, the same day): a process rule alone would
+  not stop one of them from publishing a financial app with an open first-run page. Unit-tested (tofu tests:
+  skipped without emails; published with exactly the key's addresses, no domains from the optional list).
+- **First-run page:** `setup_paths: [/setup, /api/setup]` answers 403 through the tunnel, so even past Access the
+  public host can never create the household; the operator creates it over the tailnet first.
+- **https:** no fixed `ORIGIN`. Instead `PROTOCOL_HEADER=x-forwarded-proto`, and the app now sets the cookie's
+  `Secure` flag from the real scheme (X-Forwarded-Proto, else ORIGIN's). A fixed https ORIGIN would have broken
+  the tailnet's plain-http login, because browsers drop `Secure` cookies over http.
+- **Not in code:** the One-time PIN login method. The API token lacks the "Access: Organizations, Identity
+  Providers, and Groups" permission; turning it on is one dashboard click, as for any Access app here.
+- **Undo:** [budgeteer](budgeteer.md#undo).

@@ -8,16 +8,50 @@ image: the private repo `DevArtech/budgeteer`, whose own GitHub Actions build th
 |---|---|
 | App, Paperless alias, wall | `k8s/apps/budgeteer/` (HelmRelease, `paperless` alias Service, NetworkPolicy + `test_wall.py`) |
 | Sealing key | `k8s/secrets/budgeteer/budgeteer.yaml` (ExternalSecret → Secret `budgeteer/budgeteer`) |
-| Address | **`http://budgeteer`**, tailnet only (Tailscale operator). No `/apps.yaml` entry, no route, no tunnel |
+| Addresses | **`http://budgeteer`** on the tailnet (Tailscale operator; yours). **`https://budgeteer.<domain>`** in public, ONLY behind Cloudflare Access (`/apps.yaml` `access: required`), for you and your fiancée |
+| Access emails | Infisical `/settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER` (comma-separated; until set, nothing is published) |
 | Data | `/app/data` on PVC `budgeteer` (nfs-artnas, Retain; NAS `<k8s share>/budgeteer/budgeteer`): `budgeteer.db` + `snapshots/` |
 | Backup | VolSync/restic → B2 nightly 11:00 UTC (`backups.yml`, [backups](backups.md)); monthly restore self-check |
 
 ## Who can get in
 
-Only devices on the tailnet (the Tailscale ACLs decide which), and then only with a Budgeteer account. There is no
-public address. Inside the cluster, only this app's Tailscale proxy pod may connect to it.
+Two layers, on every path:
 
-## First start: create the household (you, first)
+- **Tailnet** (`http://budgeteer`): tailnet devices (the Tailscale ACLs decide which), then a Budgeteer account.
+- **Public** (`https://budgeteer.<domain>`): first **Cloudflare Access**, which lets in only the two email addresses
+  in `/settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER` (a one-time code mailed to that address, 24 h session); then
+  a Budgeteer account. The first-run pages `/setup` and `/api/setup` answer **403** through the tunnel, whoever
+  asks (`/apps.yaml` `setup_paths`): the household can only be created over the tailnet.
+- Inside the cluster, only this app's Tailscale proxy pod and Traefik may connect to it.
+
+## Public access (Cloudflare Access)
+
+The public host is published by `make cf-apply` only when **all** of these hold, in this order:
+
+1. The household exists, created by you over the tailnet (**First start** below).
+2. Zero Trust → Settings → Authentication has the **One-time PIN** login method (one click in the Cloudflare
+   dashboard; the lab's API token cannot manage login methods).
+3. Infisical `/settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER` = your address and your fiancée's, comma-separated.
+   Until it is set, `tofu/cloudflare` **skips Budgeteer entirely** (no DNS record, no tunnel rule; `make cf-plan`
+   warns "NOT published", output `access_pending`), so no `cf-apply` by anyone can publish it without Access.
+4. `make cf-plan` shows only: 1 DNS record, 1 tunnel rule change (budgeteer added), 1 Access application, 1 Access
+   policy; nothing destroyed. Then `make cf-apply`.
+5. Check from outside: `curl -sI https://budgeteer.<domain>` answers a redirect to `<team>.cloudflareaccess.com`
+   (the Access login), never the app.
+
+To add or remove a person: edit the Infisical key, `make cf-plan`, `make cf-apply`.
+
+## How your fiancée signs in
+
+1. **You, once:** Budgeteer → Settings → People → add her (her name, a temporary password of 10+ characters,
+   role member or admin). Tell her the password another way than the email address you gave Access.
+2. **She:** opens `https://budgeteer.<domain>`, sees the Cloudflare Access page, enters **her email** (the one in the
+   Infisical key), receives a code by email, types it. Access remembers her for 24 hours.
+3. Budgeteer's own sign-in page: her name and the password. Then Settings → Password to choose her own.
+
+You can use the same public address too, or stay on `http://budgeteer` on the tailnet.
+
+## First start: create the household (you, first, over the tailnet)
 
 **The first person to open Budgeteer creates the household and becomes its admin.** Nothing else gates that
 first form, so do it as soon as the deploy is done:
@@ -32,6 +66,9 @@ is in it), scale back to 1 (see **Undo**), and set up again.
 
 Forgot the only admin password: `kubectl -n budgeteer exec deploy/budgeteer -- node scripts/reset-password.mjs "<name>" "<new password>"`
 (signs that person out everywhere). Type it in your own terminal; it lands in your shell history, so clear that line.
+
+The public host cannot be the first visitor: `/setup` and `/api/setup` answer 403 there, and it is published only
+after you have done this (see **Public access**).
 
 ## Connect the sources (Integrations, admin only)
 
@@ -75,11 +112,15 @@ push, then **Send a test** in Settings → Alerts.
 Full report: `/tmp/budgeteer-security.md` on the workstation at deploy time; the summary:
 
 - Passwords: scrypt (N=2^14) with a per-password salt; sign-in throttled per name (8 failures → 5 min).
-  Sessions: random 256-bit token, stored hashed, cookie `HttpOnly`, `SameSite=Lax`, 30 days. Over `http://budgeteer`
-  the cookie is not `Secure`; the tailnet (WireGuard) encrypts the traffic instead, as for the other tailnet apps.
+  Sessions: random 256-bit token, stored hashed, cookie `HttpOnly`, `SameSite=Lax`, 30 days.
+- **https and the cookie.** No fixed `ORIGIN`: `PROTOCOL_HEADER=x-forwarded-proto` lets one server answer both
+  `https://budgeteer.<domain>` (Cloudflare sets `X-Forwarded-Proto: https`; Traefik trusts `X-Forwarded-*` only from
+  pods, i.e. cloudflared) and `http://budgeteer` (no proxy header). The app marks the session cookie `Secure`
+  exactly for https requests (Budgeteer `9233bea`). A fixed `ORIGIN=https://…` would mark it `Secure` on the
+  tailnet too, and browsers drop a `Secure` cookie on plain http: your tailnet sign-in would silently fail.
+  Proven on a throwaway build: public sign-in → `Secure`; tailnet sign-in → not `Secure`; both 200.
 - Cross-site requests: every POST must carry this site's Origin (or none, with `Sec-Fetch-Site` not cross-site),
-  and the app only takes JSON bodies. `ORIGIN` must be exactly the address you type: `http://budgeteer`. If you
-  open it under another name (for example the `.ts.net` one), it still works (the check compares host names).
+  and the app only takes JSON bodies (cross-site POST → 403 on both paths).
 - Stored logins (SimpleFIN access, Paperless token, IMAP password) are sealed with AES-256-GCM under a key from
   `BUDGETEER_SECRET`, which is **not** on the PVC.
 - Server addresses an admin types (Paperless, IMAP, webhook) are fetched by the server. The wall is the backstop:
@@ -119,6 +160,11 @@ Renovate cannot see the private package, so it never proposes these bumps; its r
 
 ## Undo
 
+- **Close the public door, keep the tailnet:** delete `/settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER` (or empty it) and
+  `make cf-plan cf-apply`: tofu drops the Access app and policy and the tunnel rule; the DNS record has
+  `prevent_destroy` (it then points at a tunnel that answers 404 for it; to delete it, see `tofu/cloudflare/main.tf`).
+  Faster, without tofu: Cloudflare dashboard → Zero Trust → Access → Applications → "artzima budgeteer" → remove
+  the policy's emails (everyone is then refused), then fix the Infisical key so the next apply agrees.
 - **Take it offline, keep data:** `flux suspend helmrelease budgeteer -n budgeteer && kubectl -n budgeteer scale deploy/budgeteer --replicas=0`.
   `flux resume helmrelease budgeteer -n budgeteer` brings it back.
 - **Bad image:** `git revert` the pin commit and push.

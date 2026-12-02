@@ -1,11 +1,15 @@
 ---
 # Budgeteer: the operator's household budget (private repo DevArtech/budgeteer, private image
-# ghcr.io/devartech/budgeteer built by that repo's own Actions). REAL FINANCIAL DATA: TAILNET ONLY.
-# No /apps.yaml entry, no Traefik route, no tunnel: the Service `budgeteer` is exposed by the
-# Tailscale operator as http://budgeteer (MagicDNS), and nothing else. Guide: docs/budgeteer.md.
+# ghcr.io/devartech/budgeteer built by that repo's own Actions). REAL FINANCIAL DATA.
+# Two ways in (guide: docs/budgeteer.md):
+#   - tailnet: the Service `budgeteer`, exposed by the Tailscale operator as http://budgeteer;
+#   - public: https://budgeteer.<domain> (/apps.yaml `access: required`): Cloudflare -> tunnel ->
+#     Traefik, ONLY behind Cloudflare Access (two allowed emails, Infisical), app login second.
+#     tofu/cloudflare publishes it only once those emails exist.
 #
 # First start: the FIRST person to open it creates the household and becomes its admin. The
-# operator does that himself right after the deploy (docs/budgeteer.md "First start").
+# operator does that over the tailnet; /setup and /api/setup answer 403 through the tunnel
+# (/apps.yaml setup_paths), so the public host can never be the first visitor.
 #
 # State: /app/data on an nfs-artnas PVC (Retain): budgeteer.db (SQLite) + snapshots/ (a consistent
 # daily copy, BUDGETEER_SNAPSHOTS), backed up nightly by VolSync (backups.yml). NFSv3: journal mode
@@ -59,14 +63,17 @@ spec:
               repository: ghcr.io/devartech/budgeteer
               # <budgeteer commit sha>@sha256:<digest> from the image workflow's job summary.
               # Bumped by hand (Renovate cannot read the private package).
-              tag: 3bb658adb560cff659117c6b12d2cead587c1761@sha256:d96db726fe22137a278132db4ac119578040a4524e216e65502800032a55c51b
+              tag: 9233beaecf3a46d4ed7740a757e721903a878fd1@sha256:7b4b4d18f5763370a837e3eaa589e34b35a6801d4f27f541dbebc149b7916790
             env:
               TZ: ${timezone}
               NODE_ENV: production
               PORT: "3000"
-              # Exactly the address typed in the browser (tailnet MagicDNS, plain http like the
-              # other tailnet apps: WireGuard encrypts it; the session cookie is then not `Secure`).
-              ORIGIN: http://budgeteer
+              # NO fixed ORIGIN: the same server answers https://budgeteer.${public_domain} (Cloudflare
+              # sets X-Forwarded-Proto: https; Traefik trusts X-Forwarded-* only from pods, i.e.
+              # cloudflared) and http://budgeteer on the tailnet (no proxy header: http). The app marks
+              # its session cookie `Secure` exactly for the https requests (budgeteer 9233bea); a fixed
+              # https ORIGIN would make the tailnet's plain-http login drop its cookie.
+              PROTOCOL_HEADER: x-forwarded-proto
               DATA_DIR: /app/data
               BODY_SIZE_LIMIT: 10M # largest statement import, as in the app's compose.yaml
               BUDGETEER_DB_JOURNAL: delete # NFSv3: no WAL

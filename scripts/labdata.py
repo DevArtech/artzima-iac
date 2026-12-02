@@ -180,8 +180,11 @@ def load_apps() -> dict:
                 isinstance(x, str) and re.fullmatch(r"(/[A-Za-z0-9._-]+)+", x) for x in setup):
             raise SystemExit(f"apps.yaml: {a['name']}: setup_paths must be a list of plain path "
                              "prefixes like /Startup or /api/v1/auth/plex")
-        if a.get("access", "optional") not in ("optional", "never"):
-            raise SystemExit(f"apps.yaml: {a['name']}: access must be optional or never")
+        if a.get("access", "optional") not in ("optional", "never", "required"):
+            raise SystemExit(f"apps.yaml: {a['name']}: access must be optional, never or required")
+        if a.get("access") == "required" and not re.fullmatch(r"[a-z0-9]+", a["name"]):
+            # its Infisical key is CLOUDFLARE_ACCESS_EMAILS_<NAME> (tofu/cloudflare, secrets_check)
+            raise SystemExit(f"apps.yaml: {a['name']}: an access: required app needs a name of a-z0-9 only")
         a["host"] = f"{a['name']}.{DOMAIN_VAR}"
     if "domain" in apps:
         raise SystemExit("apps.yaml: `domain` moved to Infisical /settings/PUBLIC_DOMAIN (docs/secrets.md)")

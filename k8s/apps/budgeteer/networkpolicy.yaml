@@ -7,7 +7,8 @@
 #        NetworkPolicy cannot match host names, so 443/993 are open to the public internet, never to
 #        the LAN, NAS, nodes, other pods or Services, the Kubernetes API, or the tailnet (CGNAT).
 #        No http (port 80) webhooks; adding one: docs/budgeteer.md "Alerts".
-#   in:  only this app's Tailscale proxy pod on 3000; kubelet probes are node traffic and bypass it.
+#   in:  this app's Tailscale proxy pod and Traefik (the public route: Cloudflare tunnel, behind
+#        Cloudflare Access) on 3000; kubelet probes are node traffic and bypass it.
 # Selects ONLY the app pod: the VolSync restic mover in this namespace must still reach B2.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -27,6 +28,8 @@ spec:
             matchLabels:
               tailscale.com/parent-resource: budgeteer
               tailscale.com/parent-resource-ns: budgeteer
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
       ports: [{ port: 3000, protocol: TCP }]
   egress:
     - to:

@@ -149,6 +149,7 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 | `/settings/ADMIN_SSH_KEYS` | root SSH **public** keys, one per line | you | Ansible `common`, OpenTofu (LXC root keys), answer files |
 | `/settings/CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID` | dashboard → domain → Overview | you | `tofu/cloudflare` |
 | `/settings/CLOUDFLARE_ACCESS_APPS` | optional JSON, e.g. `[{"app":"grafana","emails":["you@…"]}]`; absent = no Access | you | `tofu/cloudflare` |
+| `/settings/CLOUDFLARE_ACCESS_EMAILS_BUDGETEER` | the ONLY addresses allowed past Cloudflare Access to `budgeteer.<domain>`, comma-separated (yours and your fiancée's). Absent or empty = Budgeteer is **not published** at all (`/apps.yaml` `access: required`) | you | `tofu/cloudflare` |
 | `/bare-metal/ROOT_PASSWORD_HASHED` | optional `mkpasswd -m yescrypt` hash; absent = root is SSH-key-only | you | answer server (in memory) |
 | `/tofu/CLOUDFLARE_API_TOKEN` | **root #2**: Tunnel Edit, Access Apps and Policies Edit, Zone DNS Edit | you | `tofu/cloudflare` (ephemeral) |
 | `/tofu/B2_ADMIN_KEY_ID`, `B2_ADMIN_APPLICATION_KEY` | **root #4**: may manage buckets (incl. retention/Object Lock) and keys ([OPERATOR-SETUP A2](OPERATOR-SETUP.md#a2-accounts-and-the-other-four-root-credentials)) | you | `tofu/backblaze` (ephemeral) |

@@ -19,6 +19,7 @@ import datetime as dt
 import json
 import os
 import pathlib
+import socket
 import subprocess
 import sys
 import urllib.error
@@ -116,7 +117,7 @@ def main() -> None:
 
     domain = os.environ.get("PUBLIC_DOMAIN", "").strip()
     if domain:
-        bad = []
+        bad, pending = [], []
         apps = labdata.load_apps()["apps"]
         for a in apps:
             url = f"https://{a['name']}.{domain}/"
@@ -125,11 +126,19 @@ def main() -> None:
                 code = urllib.request.urlopen(req, timeout=15).status
             except urllib.error.HTTPError as e:
                 code = e.code
+            except urllib.error.URLError as e:
+                # `access: required` apps are not published until their Access emails exist
+                # (tofu/cloudflare): no DNS record yet is expected, not a failure.
+                if a.get("access") == "required" and isinstance(e.reason, socket.gaierror):
+                    pending.append(a["name"])
+                    continue
+                code = f"{type(e).__name__}"
             except Exception as e:  # noqa: BLE001
                 code = f"{type(e).__name__}"
             if not isinstance(code, int) or code >= 500:
                 bad.append(f"{a['name']}: {code}")
-        record(f"public apps answer over HTTPS ({len(apps)})", not bad, "; ".join(bad))
+        note = f"; not published yet (access: required): {', '.join(pending)}" if pending else ""
+        record(f"public apps answer over HTTPS ({len(apps) - len(pending)})", not bad, "; ".join(bad) + note)
     else:
         record("public apps answer over HTTPS", True, "skipped: PUBLIC_DOMAIN not available")
 

@@ -1,5 +1,5 @@
 ---
-# Budgeteer (household budget, TAILNET ONLY: no /apps.yaml entry): the app (helmrelease.yaml),
+# Budgeteer (household budget: tailnet http://budgeteer + public behind Cloudflare Access, /apps.yaml): the app (helmrelease.yaml),
 # the `paperless` alias (paperless-alias.yaml) and its wall (networkpolicy.yaml).
 # BUDGETEER_SECRET: k8s/secrets/budgeteer/. Guide: docs/budgeteer.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
