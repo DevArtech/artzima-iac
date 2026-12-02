@@ -978,7 +978,7 @@ Runbook: [disaster recovery](disaster-recovery.md).
 - **Undo:** `kubectl -n kube-system delete ds kube-network-policies` (instant, tested); permanent removal in
   [tripwire](tripwire.md#the-egress-wall).
 
-## AdGuard Home: tried and removed (2026-11-29 – 2026-12-01)
+## AdGuard Home: tried and removed (2026-11-29 – 2026-12-01) — brought back the same evening, see below
 
 AdGuard Home was added 2026-11-29 as an extra LAN resolver (Flux app, DNS on the k8s API VIP port 53, tailnet-only UI)
 plus one DNS door on the Firewalla so home-side devices could reach it, and removed 2026-12-01 at the operator's
@@ -1090,3 +1090,23 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
 - **Residual risk accepted:** online password guessing against a public login (per-name throttle only, no 2FA in
   the app). Mitigation if needed later: Cloudflare Access or a Cloudflare rate-limit rule on `/api/login`.
 - **Undo:** [budgeteer](budgeteer.md#undo).
+
+## AdGuard Home back, for the whole home network via the ASUS (2026-12-01, evening)
+
+- **Decision (operator, 20:25):** bring AdGuard Home back now that an ASUS router runs the home network (the
+  Xfinity gateway is in bridge mode, the Firewalla's WAN port is an ASUS client with a reserved address). The
+  ASUS's WAN DNS 1 is the Firewalla's WAN address, which forwards DNS to AdGuard in the lab; WAN DNS 2 is
+  AdGuard's public resolver, so the house **fails open** (still filtered, by AdGuard's public service) when the
+  lab is down. One router setting covers every home device; the earlier per-device problem is gone.
+- **How:** `git revert` of the removal (b99bf99), app unchanged: same PVC folder on the NAS, so the config,
+  upstreams and lists are the 11-29 ones. Image pin now `v1.0.0@sha256:…` (tag + digest) so Renovate can
+  propose stable releases; v1.0.0 is still the newest stable. The Firewalla door is the 11-29 script with the
+  new WAN address, plus `--ctorigdst` (the forward allow matches only flows DNATed from the WAN address, so
+  traffic routed straight at the lab VIP is still dropped) and an `off` that deletes by rule number.
+- **Kept on purpose:** the Firewalla's own upstream DNS (Quad9/Cloudflare) and the lab's DHCP DNS: the lab never
+  depends on AdGuard. The tripwire canaries and decoys are untouched; the egress wall policy is the 11-29 one.
+- **Applied safely:** iptables backed up first; the door was first applied with a self-revert timer, tested from
+  the home side (DNS works, other ports and direct lab routing closed), then made persistent (post_main.d +
+  cron every minute and at boot).
+- **Undo:** [adguard](adguard.md#roll-back-and-undo): the ASUS setting, then the door (`… off`), then `git revert`
+  of the commits.

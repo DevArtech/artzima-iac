@@ -433,6 +433,16 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
   NetworkPolicy you add to the cluster is now really enforced, so write it carefully. Undo / emergency off:
   `kubectl -n kube-system delete ds kube-network-policies` (takes effect at once, nothing else changes;
   [details](tripwire.md#the-egress-wall)).
+- [ ] **AdGuard Home for the home network (back 2026-12-01, running and proven; one step is yours):**
+  ad-blocking DNS in the lab, reached by the house through a DNS-only door on the Firewalla ([adguard](adguard.md)).
+  1. ASUS web UI → Advanced Settings → **WAN** → **Internet Connection** → **WAN DNS Setting**: *Connect to DNS
+     Server automatically* = **No**; *Manual setting*: **DNS Server1** = the Firewalla's home-side address (private
+     copy of [adguard](adguard.md#1-the-asus-point-the-home-network-at-adguard-yours-about-2-minutes)),
+     **DNS Server2** = `94.140.14.14` (fail-open); DNS-over-TLS off; **Apply**. Check DNS Director is not forcing
+     another resolver (same section, step 4a).
+  2. Check: on a home device `nslookup doubleclick.net` = `0.0.0.0`; `http://adguard` (tailnet; user `admin`,
+     password Infisical *main* `/operator/ADGUARD_PASSWORD`, copy it to your password manager) → *Query Log* shows it.
+  3. Undo: the same page, *Connect to DNS Server automatically* = **Yes**, Apply.
 - [ ] **Next morning:** `make verify` → all `PASS`.
 
 Self-checks run by themselves from now on: the 1st of each month a restic repository is restored
@@ -445,7 +455,7 @@ queried. A `FAIL` alerts; the quarterly manual test is still worth doing ([backu
 
 - [ ] **VLANs:** not needed; the Firewalla already separates the lab. Only an option if a managed
   switch is added ([manual steps §5](manual-steps.md#5-later-vlans-only-with-a-managed-switch)).
-- [ ] **Pi-hole / AdGuard (DNS filtering):** not built. AdGuard Home was tried and removed 2026-12-01 ([decisions](decisions.md#adguard-home-tried-and-removed-2026-11-29--2026-12-01)).
+- [ ] **Pi-hole:** not needed: AdGuard Home serves the lab's DNS filtering ([adguard](adguard.md)).
 - [ ] **Major updates** from Renovate: read the changelog, approve on the Dependency Dashboard,
   merge after CI.
 - [ ] **Rotations:** Tailscale auth keys live 90 days and are re-minted by `make ids-apply` (only

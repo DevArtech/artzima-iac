@@ -20,7 +20,9 @@ positives, because nothing legitimate ever touches it.
 | Alert path | The existing one: notifier → `hq-egress` (Tailscale proxy) → HQ `/hooks/lab/<token>`, the same webhook Alertmanager, Flux and Backrest use. HQ was not changed. | [`backups.md` "Alerts"](backups.md) |
 
 The decoy pods run on every node; the Service answers on the **k8s API VIP** on the lab LAN only
-(`externalIPs`, `externalTrafficPolicy: Local` so the connecting address is the real one), like `nas-alert-relay`.
+(`externalIPs`, `externalTrafficPolicy: Local` so the connecting address is the real one), like `nas-alert-relay`
+and [AdGuard Home](adguard.md) (port 53; since 2026-12-01 the home network reaches only that port 53 through a
+DNS-only Firewalla door, never the decoy ports: tested from the home side).
 No route, no tunnel, no Traefik rule, no tailnet publication, nothing on the Firewalla/WAN. The namespace and
 every resource name come from the private cluster-vars (`tripwire_name`), so `kubectl get ns` does not say what
 it is.
