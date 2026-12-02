@@ -87,7 +87,12 @@ non-zero on FAIL (alert `RestoreTestFailed`; `make verify` shows the last result
 - **`<ns>/<cluster>-restore-test`** (2nd of the month, 07:00, 08:00, … UTC): creates a scratch
   CNPG cluster that **recovers from the B2 backups** (no WAL archiving, StorageClass
   `nfs-artnas-scratch`, deleted afterwards with its folder under `k8s/_scratch/`), waits until it
-  is Ready, counts the tables, deletes it. Its RBAC may delete/exec only that scratch cluster.
+  is Ready, counts the tables, deletes it. It runs as `<cluster>-restore-runner`, whose Role may
+  delete/exec only that scratch cluster and its pod. The runner's name must differ from the scratch
+  cluster's: CNPG creates its own SA, Role and RoleBinding named after each Cluster, and it overwrote
+  the job's RBAC when they shared the name (failed run 2026-12-02).
+- Run a database one now: `kubectl -n media create job --from=cronjob/seerr-db-restore-test
+  seerr-db-restore-test-manual-1`, then `kubectl -n media logs -f job/seerr-db-restore-test-manual-1`.
 - Run one now: `kubectl -n backup create job --from=cronjob/restic-restore-test rt-manual`, then
   `kubectl -n backup logs -f job/rt-manual`.
 

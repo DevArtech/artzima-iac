@@ -595,7 +595,14 @@ def render_maintenance() -> str:
                           {"name": "AWS_REQUEST_CHECKSUM_CALCULATION", "value": "when_supported"},
                           {"name": "AWS_RESPONSE_CHECKSUM_VALIDATION", "value": "when_supported"}],
         }, deadline=2 * 3600, suspend=paused))
-        sa = f"{name}-restore-test"
+        # The job's ServiceAccount/Role/RoleBinding must NOT be named like the scratch cluster
+        # ("<name>-restore-test"): CNPG creates and owns an SA, Role and RoleBinding named after
+        # each Cluster and overwrote ours mid-run (2026-12-02: exec/delete Forbidden, leftover
+        # scratch cluster). Its CronJob keeps the -restore-test name (alerts match on it).
+        sa = f"{name}-restore-runner"
+        scratch = f"{name}-restore-test"
+        if {sa, scratch} & {x["name"] for x in cnpg_clusters()} or sa.startswith(scratch + "-"):
+            raise SystemExit(f"restore test RBAC name {sa} collides with a CNPG cluster or its objects")
         docs += [
             {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": {"name": sa, "namespace": ns}},
             {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role",
@@ -605,16 +612,18 @@ def render_maintenance() -> str:
                   "verbs": ["get", "list", "watch", "create"]},
                  # delete/patch/exec only the scratch cluster, never the real one
                  {"apiGroups": ["postgresql.cnpg.io"], "resources": ["clusters"],
-                  "resourceNames": [f"{name}-restore-test"], "verbs": ["patch", "delete"]},
+                  "resourceNames": [scratch], "verbs": ["patch", "delete"]},
+                 {"apiGroups": [""], "resources": ["pods"],
+                  "resourceNames": [f"{scratch}-1"], "verbs": ["get"]},
+                 # websocket exec (kubectl >= 1.30) is authorized as get or create
                  {"apiGroups": [""], "resources": ["pods/exec"],
-                  "resourceNames": [f"{name}-restore-test-1"], "verbs": ["create"]},
-                 {"apiGroups": [""], "resources": ["pods"], "verbs": ["get"]},
+                  "resourceNames": [f"{scratch}-1"], "verbs": ["get", "create"]},
              ]},
             {"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding",
              "metadata": {"name": sa, "namespace": ns},
              "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": sa},
              "subjects": [{"kind": "ServiceAccount", "name": sa, "namespace": ns}]},
-            cronjob(sa, ns, f"0 {7 + i} {b['self_check_pg_day']} * *", {
+            cronjob(scratch, ns, f"0 {7 + i} {b['self_check_pg_day']} * *", {
                 "name": "test", "image": KUBECTL_IMAGE, "command": ["/bin/sh", "-c", PG_TEST_SH],
                 "env": [{"name": "NS", "value": ns}, {"name": "CLUSTER", "value": name},
                         {"name": "SERVER", "value": c["server"]},

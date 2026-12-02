@@ -198,13 +198,13 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: seerr-db-restore-test
+  name: seerr-db-restore-runner
   namespace: media
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: seerr-db-restore-test
+  name: seerr-db-restore-runner
   namespace: media
 rules:
   - apiGroups:
@@ -228,30 +228,33 @@ rules:
   - apiGroups:
       - ''
     resources:
+      - pods
+    resourceNames:
+      - seerr-db-restore-test-1
+    verbs:
+      - get
+  - apiGroups:
+      - ''
+    resources:
       - pods/exec
     resourceNames:
       - seerr-db-restore-test-1
     verbs:
-      - create
-  - apiGroups:
-      - ''
-    resources:
-      - pods
-    verbs:
       - get
+      - create
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: seerr-db-restore-test
+  name: seerr-db-restore-runner
   namespace: media
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: seerr-db-restore-test
+  name: seerr-db-restore-runner
 subjects:
   - kind: ServiceAccount
-    name: seerr-db-restore-test
+    name: seerr-db-restore-runner
     namespace: media
 ---
 apiVersion: batch/v1
@@ -330,7 +333,7 @@ spec:
                   value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
                 - name: PG_SIZE
                   value: 2Gi
-          serviceAccountName: seerr-db-restore-test
+          serviceAccountName: seerr-db-restore-runner
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -386,13 +389,13 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: arr-db-restore-test
+  name: arr-db-restore-runner
   namespace: media
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: arr-db-restore-test
+  name: arr-db-restore-runner
   namespace: media
 rules:
   - apiGroups:
@@ -416,30 +419,33 @@ rules:
   - apiGroups:
       - ''
     resources:
+      - pods
+    resourceNames:
+      - arr-db-restore-test-1
+    verbs:
+      - get
+  - apiGroups:
+      - ''
+    resources:
       - pods/exec
     resourceNames:
       - arr-db-restore-test-1
     verbs:
-      - create
-  - apiGroups:
-      - ''
-    resources:
-      - pods
-    verbs:
       - get
+      - create
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: arr-db-restore-test
+  name: arr-db-restore-runner
   namespace: media
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: arr-db-restore-test
+  name: arr-db-restore-runner
 subjects:
   - kind: ServiceAccount
-    name: arr-db-restore-test
+    name: arr-db-restore-runner
     namespace: media
 ---
 apiVersion: batch/v1
@@ -518,7 +524,7 @@ spec:
                   value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
                 - name: PG_SIZE
                   value: 5Gi
-          serviceAccountName: arr-db-restore-test
+          serviceAccountName: arr-db-restore-runner
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -574,13 +580,13 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: paperless-db-restore-test
+  name: paperless-db-restore-runner
   namespace: paperless
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: paperless-db-restore-test
+  name: paperless-db-restore-runner
   namespace: paperless
 rules:
   - apiGroups:
@@ -604,30 +610,33 @@ rules:
   - apiGroups:
       - ''
     resources:
+      - pods
+    resourceNames:
+      - paperless-db-restore-test-1
+    verbs:
+      - get
+  - apiGroups:
+      - ''
+    resources:
       - pods/exec
     resourceNames:
       - paperless-db-restore-test-1
     verbs:
-      - create
-  - apiGroups:
-      - ''
-    resources:
-      - pods
-    verbs:
       - get
+      - create
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: paperless-db-restore-test
+  name: paperless-db-restore-runner
   namespace: paperless
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: paperless-db-restore-test
+  name: paperless-db-restore-runner
 subjects:
   - kind: ServiceAccount
-    name: paperless-db-restore-test
+    name: paperless-db-restore-runner
     namespace: paperless
 ---
 apiVersion: batch/v1
@@ -706,7 +715,7 @@ spec:
                   value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
                 - name: PG_SIZE
                   value: 2Gi
-          serviceAccountName: paperless-db-restore-test
+          serviceAccountName: paperless-db-restore-runner
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -762,13 +771,13 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: vaultwarden-db-restore-test
+  name: vaultwarden-db-restore-runner
   namespace: vaultwarden
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: vaultwarden-db-restore-test
+  name: vaultwarden-db-restore-runner
   namespace: vaultwarden
 rules:
   - apiGroups:
@@ -792,30 +801,33 @@ rules:
   - apiGroups:
       - ''
     resources:
+      - pods
+    resourceNames:
+      - vaultwarden-db-restore-test-1
+    verbs:
+      - get
+  - apiGroups:
+      - ''
+    resources:
       - pods/exec
     resourceNames:
       - vaultwarden-db-restore-test-1
     verbs:
-      - create
-  - apiGroups:
-      - ''
-    resources:
-      - pods
-    verbs:
       - get
+      - create
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: vaultwarden-db-restore-test
+  name: vaultwarden-db-restore-runner
   namespace: vaultwarden
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: vaultwarden-db-restore-test
+  name: vaultwarden-db-restore-runner
 subjects:
   - kind: ServiceAccount
-    name: vaultwarden-db-restore-test
+    name: vaultwarden-db-restore-runner
     namespace: vaultwarden
 ---
 apiVersion: batch/v1
@@ -894,4 +906,4 @@ spec:
                   value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
                 - name: PG_SIZE
                   value: 2Gi
-          serviceAccountName: vaultwarden-db-restore-test
+          serviceAccountName: vaultwarden-db-restore-runner
