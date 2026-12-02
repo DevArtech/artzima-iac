@@ -624,6 +624,9 @@ in the TODO list of the README.
 - [ ] **Paperless:** in `/volume1/Artzima/backups/paperless`, open `manifest.json`, pick a document
       added this month, and check that its file is in the export folder. A full test is
       `document_importer` into a throw-away Paperless (manual steps §13.4).
+- [ ] **Budgeteer:** `ReplicationDestination` restore of `budgeteer` into a **new** test PVC (uid/gid 1000); in a
+      pod, open the newest `snapshots/budgeteer-*.db` read-only and `select count(*) from transactions;`; delete the
+      PVC and its folder. Check `/k8s/budgeteer/BUDGETEER_SECRET` is still in Infisical.
 - [ ] **Secrets you'd need with the lab gone:** the Infisical admin login, `RESTIC_PASSWORD`, `NAS_RESTIC_PASSWORD`, the
       Vaultwarden backup passphrase and the PBS encryption key (if set). Check that each is
       available **outside** the lab.

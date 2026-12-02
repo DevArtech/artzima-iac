@@ -84,6 +84,9 @@ backup_volumes:
   - { namespace: media, pvc: sabnzbd, uid: 1000, gid: 1000, hour: 4 }
   # The Gameroom's SQLite (accounts, switches). 11 UTC = 03:00/04:00 Pacific, when nobody plays.
   - { namespace: gameroom, pvc: gameroom, uid: 10001, gid: 10001, hour: 11 }
+  # Budgeteer (REAL FINANCIAL DATA): budgeteer.db + snapshots/ (the app's own consistent daily copy,
+  # made after local midnight, so the 11 UTC run always holds one). The sealing key is in Infisical.
+  - { namespace: budgeteer, pvc: budgeteer, uid: 1000, gid: 1000, hour: 11 }
 
 # The NAS media library (/volume1/Artzima/data/media) and the operator's PERSONAL
 # shares (outside the lab, never written by this repo) go to B2 one of three ways:

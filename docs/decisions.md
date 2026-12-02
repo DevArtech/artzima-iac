@@ -1028,3 +1028,26 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
 - **Cost/limits:** lossy (YouTube Music AAC/Opus, kept unconverted); against YouTube's terms (accepted by the
   operator for his own library); Lidarr's wanted list only feeds it for **monitored** albums.
 - **Undo:** [downtify](downtify.md#kill-switch-limits-undo).
+
+## Budgeteer: tailnet only, SQLite on NFS with daily snapshots (2026-12-01)
+
+- **Decision:** run the operator's household budget (DevArtech/budgeteer, real financial data) **tailnet only** at
+  `http://budgeteer` (Tailscale operator), like Paperless: no `/apps.yaml` entry, no Traefik route, no tunnel.
+  Image: private `ghcr.io/devartech/budgeteer` built by the app repo's own Actions (checks first, refuses to publish
+  unless repo and package are private), pinned by `<sha>@sha256:<digest>`, bumped by hand.
+- **First start:** the app has no setup token; the first visitor becomes admin. Accepted because only tailnet
+  devices can reach it and a stranger winning the race gets an empty household (the operator would see "already set
+  up" and reset it). The operator creates the household right after the deploy; nobody else did it for him.
+- **State:** SQLite on an `nfs-artnas` PVC (Retain), one replica, journal mode DELETE (new app setting
+  `BUDGETEER_DB_JOURNAL`; NFSv3 has no WAL shared memory). CNPG was not an option (the app is SQLite-only). Because
+  VolSync copies a live file, the app now writes a consistent daily `VACUUM INTO` copy (`BUDGETEER_SNAPSHOTS=7`) that
+  the nightly backup carries.
+- **Sealing key:** `BUDGETEER_SECRET` from Infisical (`make gen-secrets`, base64:48), not a key file on the PVC, so
+  a stolen backup cannot unseal the stored bank/mail/Paperless logins.
+- **Paperless:** an ExternalName Service `paperless` in the budgeteer namespace makes `http://paperless` mean the
+  in-cluster Paperless in the pod and the tailnet Paperless in the browser, so the server address and the receipt
+  links agree, and Paperless's ALLOWED_HOSTS needs no change.
+- **Wall:** in only from its Tailscale proxy; out only DNS, the Paperless pod on 8000, and public IPv4 on 443/993.
+  NetworkPolicy cannot match SimpleFIN's or Gmail's host names, so 443/993 are open to the public internet (never
+  LAN, NAS, nodes, pods, the API or the tailnet). Webhooks: https on the internet only until a rule is added.
+- **Undo:** [budgeteer](budgeteer.md#undo).

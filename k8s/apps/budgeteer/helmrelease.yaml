@@ -1,0 +1,145 @@
+---
+# Budgeteer: the operator's household budget (private repo DevArtech/budgeteer, private image
+# ghcr.io/devartech/budgeteer built by that repo's own Actions). REAL FINANCIAL DATA: TAILNET ONLY.
+# No /apps.yaml entry, no Traefik route, no tunnel: the Service `budgeteer` is exposed by the
+# Tailscale operator as http://budgeteer (MagicDNS), and nothing else. Guide: docs/budgeteer.md.
+#
+# First start: the FIRST person to open it creates the household and becomes its admin. The
+# operator does that himself right after the deploy (docs/budgeteer.md "First start").
+#
+# State: /app/data on an nfs-artnas PVC (Retain): budgeteer.db (SQLite) + snapshots/ (a consistent
+# daily copy, BUDGETEER_SNAPSHOTS), backed up nightly by VolSync (backups.yml). NFSv3: journal mode
+# DELETE, not WAL; one replica, one connection. Stored source secrets (SimpleFIN access, Paperless
+# token, IMAP password) are sealed with BUDGETEER_SECRET (Infisical /k8s/budgeteer, never on the PVC).
+# Hardening: uid/gid 1000 (the image's `node` user), no capabilities, read-only root filesystem, no
+# service-account token, egress wall + Tailscale-only ingress (networkpolicy.yaml).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: budgeteer
+  namespace: budgeteer
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: app-template
+      version: "5.3.0"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptions:
+      imagePullSecrets:
+        - name: ghcr-pull # private ghcr.io/devartech/budgeteer (k8s/secrets/ghcr-pull.yaml)
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # the image's `node` user
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      budgeteer:
+        replicas: 1 # one SQLite writer: never more than one
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/devartech/budgeteer
+              # <budgeteer commit sha>@sha256:<digest> from the image workflow's job summary.
+              # Bumped by hand (Renovate cannot read the private package).
+              tag: bac70bd9eb5a90d2df92e25c6c060e7ddedd7e5c@sha256:9f427d000ef9c46a5d276e8da11c32a416a732ac464667a74b3f1075030605c1
+            env:
+              TZ: ${timezone}
+              NODE_ENV: production
+              PORT: "3000"
+              # Exactly the address typed in the browser (tailnet MagicDNS, plain http like the
+              # other tailnet apps: WireGuard encrypts it; the session cookie is then not `Secure`).
+              ORIGIN: http://budgeteer
+              DATA_DIR: /app/data
+              BODY_SIZE_LIMIT: 10M # largest statement import, as in the app's compose.yaml
+              BUDGETEER_DB_JOURNAL: delete # NFSv3: no WAL
+              BUDGETEER_SNAPSHOTS: "7" # daily consistent copy in /app/data/snapshots, 7 kept
+              BUDGETEER_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: budgeteer
+                    key: BUDGETEER_SECRET
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz # no sign-in, no data: "ok" when the database answers
+                    port: 3000
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 4
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 3000
+                  periodSeconds: 10
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz
+                    port: 3000
+                  periodSeconds: 5
+                  failureThreshold: 24 # 2 min: migrations at boot on NFS
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true # only /app/data and /tmp are writable
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 768Mi # a 10 MB statement import fits; a leak ends in an OOM restart of this pod
+    service:
+      # Tailnet ONLY (Tailscale operator): http://budgeteer. No route, no tunnel.
+      app:
+        controller: budgeteer
+        forceRename: budgeteer
+        annotations:
+          tailscale.com/expose: "true"
+          tailscale.com/hostname: budgeteer
+        ports:
+          http:
+            port: 80
+            targetPort: 3000
+    persistence:
+      data: # /app/data (PVC `budgeteer`; NAS <k8s share>/budgeteer/budgeteer), VolSync -> B2 nightly
+        type: persistentVolumeClaim
+        storageClass: nfs-artnas # Retain: deleting the PVC never deletes the NAS folder
+        accessMode: ReadWriteOnce
+        size: 2Gi
+        globalMounts:
+          - path: /app/data
+      tmp:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 64Mi
+        globalMounts:
+          - path: /tmp

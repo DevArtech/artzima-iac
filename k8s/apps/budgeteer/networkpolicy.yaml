@@ -1,0 +1,98 @@
+---
+# Egress wall + ingress door for Budgeteer (enforced by kube-network-policies, docs/tripwire.md
+# "The egress wall"). It holds real financial data and its admins can type server addresses
+# (Paperless, IMAP, webhook), so this wall is the backstop against SSRF:
+#   out: CoreDNS; the in-cluster Paperless pod on 8000 (via the `paperless` alias Service);
+#        PUBLIC IPv4 only on TCP 443 (SimpleFIN Bridge, an https webhook) and TCP 993 (Gmail IMAP).
+#        NetworkPolicy cannot match host names, so 443/993 are open to the public internet, never to
+#        the LAN, NAS, nodes, other pods or Services, the Kubernetes API, or the tailnet (CGNAT).
+#        No http (port 80) webhooks; adding one: docs/budgeteer.md "Alerts".
+#   in:  only this app's Tailscale proxy pod on 3000; kubelet probes are node traffic and bypass it.
+# Selects ONLY the app pod: the VolSync restic mover in this namespace must still reach B2.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: budgeteer-wall
+  namespace: budgeteer
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: budgeteer
+      app.kubernetes.io/controller: budgeteer
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: tailscale } }
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource: budgeteer
+              tailscale.com/parent-resource-ns: budgeteer
+      ports: [{ port: 3000, protocol: TCP }]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: paperless } }
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: paperless
+              app.kubernetes.io/controller: paperless
+      ports: [{ port: 8000, protocol: TCP }]
+    # Public IPv4 only: every block EXCEPT this-network, the three private (RFC 1918) ranges, CGNAT
+    # (the tailnet), loopback, link-local and multicast/reserved. The same list as Downtify's wall;
+    # test_wall.py proves it is exactly that set and that only 443 and 993 are open.
+    - to:
+        - ipBlock: { cidr: 1.0.0.0/8 }
+        - ipBlock: { cidr: 2.0.0.0/7 }
+        - ipBlock: { cidr: 4.0.0.0/6 }
+        - ipBlock: { cidr: 8.0.0.0/7 }
+        - ipBlock: { cidr: 11.0.0.0/8 }
+        - ipBlock: { cidr: 12.0.0.0/6 }
+        - ipBlock: { cidr: 16.0.0.0/4 }
+        - ipBlock: { cidr: 32.0.0.0/3 }
+        - ipBlock: { cidr: 64.0.0.0/3 }
+        - ipBlock: { cidr: 96.0.0.0/6 }
+        - ipBlock: { cidr: 100.0.0.0/10 }
+        - ipBlock: { cidr: 100.128.0.0/9 }
+        - ipBlock: { cidr: 101.0.0.0/8 }
+        - ipBlock: { cidr: 102.0.0.0/7 }
+        - ipBlock: { cidr: 104.0.0.0/5 }
+        - ipBlock: { cidr: 112.0.0.0/5 }
+        - ipBlock: { cidr: 120.0.0.0/6 }
+        - ipBlock: { cidr: 124.0.0.0/7 }
+        - ipBlock: { cidr: 126.0.0.0/8 }
+        - ipBlock: { cidr: 128.0.0.0/3 }
+        - ipBlock: { cidr: 160.0.0.0/5 }
+        - ipBlock: { cidr: 168.0.0.0/8 }
+        - ipBlock: { cidr: 169.0.0.0/9 }
+        - ipBlock: { cidr: 169.128.0.0/10 }
+        - ipBlock: { cidr: 169.192.0.0/11 }
+        - ipBlock: { cidr: 169.224.0.0/12 }
+        - ipBlock: { cidr: 169.240.0.0/13 }
+        - ipBlock: { cidr: 169.248.0.0/14 }
+        - ipBlock: { cidr: 169.252.0.0/15 }
+        - ipBlock: { cidr: 169.255.0.0/16 }
+        - ipBlock: { cidr: 170.0.0.0/7 }
+        - ipBlock: { cidr: 172.0.0.0/12 }
+        - ipBlock: { cidr: 172.32.0.0/11 }
+        - ipBlock: { cidr: 172.64.0.0/10 }
+        - ipBlock: { cidr: 172.128.0.0/9 }
+        - ipBlock: { cidr: 173.0.0.0/8 }
+        - ipBlock: { cidr: 174.0.0.0/7 }
+        - ipBlock: { cidr: 176.0.0.0/4 }
+        - ipBlock: { cidr: 192.0.0.0/9 }
+        - ipBlock: { cidr: 192.128.0.0/11 }
+        - ipBlock: { cidr: 192.160.0.0/13 }
+        - ipBlock: { cidr: 192.169.0.0/16 }
+        - ipBlock: { cidr: 192.170.0.0/15 }
+        - ipBlock: { cidr: 192.172.0.0/14 }
+        - ipBlock: { cidr: 192.176.0.0/12 }
+        - ipBlock: { cidr: 192.192.0.0/10 }
+        - ipBlock: { cidr: 193.0.0.0/8 }
+        - ipBlock: { cidr: 194.0.0.0/7 }
+        - ipBlock: { cidr: 196.0.0.0/6 }
+        - ipBlock: { cidr: 200.0.0.0/5 }
+        - ipBlock: { cidr: 208.0.0.0/4 }
+      ports: [{ port: 443, protocol: TCP }, { port: 993, protocol: TCP }]

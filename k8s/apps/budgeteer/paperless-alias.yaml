@@ -1,0 +1,17 @@
+---
+# `paperless` inside the budgeteer namespace = the in-cluster Paperless-ngx Service. With it, the one
+# address http://paperless works on both sides:
+#   - in the Budgeteer pod, the short name resolves through the namespace search path to this alias,
+#     then to paperless.paperless.svc (port 80 -> 8000), and the Host header `paperless` is the one
+#     Paperless already accepts (PAPERLESS_URL=http://paperless; other names get 400);
+#   - in the operator's browser, http://paperless is the tailnet Paperless, so the receipt links
+#     Budgeteer builds from the same address open.
+# Traffic stays in the cluster (the pod never reaches the tailnet: networkpolicy.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: paperless
+  namespace: budgeteer
+spec:
+  type: ExternalName
+  externalName: paperless.paperless.svc.cluster.local

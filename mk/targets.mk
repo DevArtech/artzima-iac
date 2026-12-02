@@ -263,6 +263,7 @@ lint-python: ## Byte-compile the Python helpers + render check
 	$(PY) -I k8s/apps/recs/tests/test_recs_core.py # recs: seeds/weights, scoring, fusion, exclusion, fallback
 	$(PY) -m py_compile k8s/apps/media/downtify/guard.py
 	$(PY) -I k8s/apps/media/downtify/test_fallback.py # Downtify fallback: parsing, matching, path safety, no-overwrite, undo
+	$(PY) -I k8s/apps/budgeteer/test_wall.py # Budgeteer egress wall: public IPv4 only, 443/993 only
 lint-ansible: ## syntax-check every playbook + ansible-lint (production profile)
 	cd ansible && for p in playbooks/*.yml; do ansible-playbook --syntax-check $$p >/dev/null || exit 1; echo "syntax ok: $$p"; done
 	cd ansible && ansible-lint

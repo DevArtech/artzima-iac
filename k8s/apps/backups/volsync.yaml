@@ -322,3 +322,26 @@ spec:
       runAsUser: 10001
       runAsGroup: 10001
       fsGroup: 10001
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: budgeteer-b2
+  namespace: budgeteer
+spec:
+  paused: false
+  sourcePVC: budgeteer
+  trigger:
+    schedule: 7 11 * * *
+  restic:
+    repository: budgeteer-restic
+    copyMethod: Direct
+    pruneIntervalDays: 3650
+    cacheCapacity: 2Gi
+    cacheStorageClassName: nfs-artnas
+    cacheAccessModes:
+      - ReadWriteOnce
+    moverSecurityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
