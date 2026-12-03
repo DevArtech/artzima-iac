@@ -1,0 +1,195 @@
+---
+# Default deny for the paperless namespace (audit B-K3, F24; docs/security-hardening.md), enforced by
+# kube-network-policies (fail-open; docs/tripwire.md "The egress wall"). Kubelet probes and the NFS mounts
+# (done by the node, not the pods) bypass it. Policies are additive: this is the base for every pod, the
+# ones below add what single workloads need. Flows found 2026-12-03 from the manifests, Services, Prometheus
+# targets and the app (0 mail accounts: Paperless itself needs no internet; Tika and Gotenberg neither).
+#   in:  inside the namespace (app -> Postgres/Valkey/Tika/Gotenberg); Prometheus (CNPG metrics 9187).
+#   out: CoreDNS; inside the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: paperless
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: prometheus } }
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - podSelector: {}
+---
+# The web app (tailnet only): its Tailscale proxy (http://paperless) and Budgeteer (receipts, through the
+# budgeteer/paperless alias Service) on 8000.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paperless-web
+  namespace: paperless
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: paperless, app.kubernetes.io/controller: paperless }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: tailscale } }
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource: paperless
+              tailscale.com/parent-resource-ns: paperless
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: budgeteer } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: budgeteer, app.kubernetes.io/controller: budgeteer } }
+      ports: [{ port: 8000, protocol: TCP }]
+---
+# CloudNativePG pods (paperless-db, and the monthly restore test's scratch cluster): the operator reaches
+# them (status 8000, Postgres 5432); they talk to the Kubernetes API (endpoints = node addresses :6443) and
+# archive WAL / base backups to B2 (barman-cloud plugin sidecar) on 443, PUBLIC IPv4 only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cnpg
+  namespace: paperless
+spec:
+  podSelector:
+    matchExpressions: [{ key: cnpg.io/cluster, operator: Exists }]
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cnpg-system } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: cloudnative-pg } }
+      ports: [{ port: 8000, protocol: TCP }, { port: 5432, protocol: TCP }]
+  egress:
+    - to:
+        - ipBlock: { cidr: "${lab_subnet}" }
+      ports: [{ port: 6443, protocol: TCP }]
+    - to:
+        - ipBlock: { cidr: 1.0.0.0/8 }
+        - ipBlock: { cidr: 2.0.0.0/7 }
+        - ipBlock: { cidr: 4.0.0.0/6 }
+        - ipBlock: { cidr: 8.0.0.0/7 }
+        - ipBlock: { cidr: 11.0.0.0/8 }
+        - ipBlock: { cidr: 12.0.0.0/6 }
+        - ipBlock: { cidr: 16.0.0.0/4 }
+        - ipBlock: { cidr: 32.0.0.0/3 }
+        - ipBlock: { cidr: 64.0.0.0/3 }
+        - ipBlock: { cidr: 96.0.0.0/6 }
+        - ipBlock: { cidr: 100.0.0.0/10 }
+        - ipBlock: { cidr: 100.128.0.0/9 }
+        - ipBlock: { cidr: 101.0.0.0/8 }
+        - ipBlock: { cidr: 102.0.0.0/7 }
+        - ipBlock: { cidr: 104.0.0.0/5 }
+        - ipBlock: { cidr: 112.0.0.0/5 }
+        - ipBlock: { cidr: 120.0.0.0/6 }
+        - ipBlock: { cidr: 124.0.0.0/7 }
+        - ipBlock: { cidr: 126.0.0.0/8 }
+        - ipBlock: { cidr: 128.0.0.0/3 }
+        - ipBlock: { cidr: 160.0.0.0/5 }
+        - ipBlock: { cidr: 168.0.0.0/8 }
+        - ipBlock: { cidr: 169.0.0.0/9 }
+        - ipBlock: { cidr: 169.128.0.0/10 }
+        - ipBlock: { cidr: 169.192.0.0/11 }
+        - ipBlock: { cidr: 169.224.0.0/12 }
+        - ipBlock: { cidr: 169.240.0.0/13 }
+        - ipBlock: { cidr: 169.248.0.0/14 }
+        - ipBlock: { cidr: 169.252.0.0/15 }
+        - ipBlock: { cidr: 169.255.0.0/16 }
+        - ipBlock: { cidr: 170.0.0.0/7 }
+        - ipBlock: { cidr: 172.0.0.0/12 }
+        - ipBlock: { cidr: 172.32.0.0/11 }
+        - ipBlock: { cidr: 172.64.0.0/10 }
+        - ipBlock: { cidr: 172.128.0.0/9 }
+        - ipBlock: { cidr: 173.0.0.0/8 }
+        - ipBlock: { cidr: 174.0.0.0/7 }
+        - ipBlock: { cidr: 176.0.0.0/4 }
+        - ipBlock: { cidr: 192.0.0.0/9 }
+        - ipBlock: { cidr: 192.128.0.0/11 }
+        - ipBlock: { cidr: 192.160.0.0/13 }
+        - ipBlock: { cidr: 192.169.0.0/16 }
+        - ipBlock: { cidr: 192.170.0.0/15 }
+        - ipBlock: { cidr: 192.172.0.0/14 }
+        - ipBlock: { cidr: 192.176.0.0/12 }
+        - ipBlock: { cidr: 192.192.0.0/10 }
+        - ipBlock: { cidr: 193.0.0.0/8 }
+        - ipBlock: { cidr: 194.0.0.0/7 }
+        - ipBlock: { cidr: 196.0.0.0/6 }
+        - ipBlock: { cidr: 200.0.0.0/5 }
+        - ipBlock: { cidr: 208.0.0.0/4 }
+      ports: [{ port: 443, protocol: TCP }]
+---
+# Job pods: VolSync restic movers (data, media, export -> B2), CNPG retention (B2), the restore self-check
+# runner (kubectl: API) and the nightly document exporter (kubectl exec: API). API :6443 and B2 on 443,
+# PUBLIC IPv4 only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: jobs
+  namespace: paperless
+spec:
+  podSelector:
+    matchExpressions: [{ key: batch.kubernetes.io/job-name, operator: Exists }]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: "${lab_subnet}" }
+      ports: [{ port: 6443, protocol: TCP }]
+    - to:
+        - ipBlock: { cidr: 1.0.0.0/8 }
+        - ipBlock: { cidr: 2.0.0.0/7 }
+        - ipBlock: { cidr: 4.0.0.0/6 }
+        - ipBlock: { cidr: 8.0.0.0/7 }
+        - ipBlock: { cidr: 11.0.0.0/8 }
+        - ipBlock: { cidr: 12.0.0.0/6 }
+        - ipBlock: { cidr: 16.0.0.0/4 }
+        - ipBlock: { cidr: 32.0.0.0/3 }
+        - ipBlock: { cidr: 64.0.0.0/3 }
+        - ipBlock: { cidr: 96.0.0.0/6 }
+        - ipBlock: { cidr: 100.0.0.0/10 }
+        - ipBlock: { cidr: 100.128.0.0/9 }
+        - ipBlock: { cidr: 101.0.0.0/8 }
+        - ipBlock: { cidr: 102.0.0.0/7 }
+        - ipBlock: { cidr: 104.0.0.0/5 }
+        - ipBlock: { cidr: 112.0.0.0/5 }
+        - ipBlock: { cidr: 120.0.0.0/6 }
+        - ipBlock: { cidr: 124.0.0.0/7 }
+        - ipBlock: { cidr: 126.0.0.0/8 }
+        - ipBlock: { cidr: 128.0.0.0/3 }
+        - ipBlock: { cidr: 160.0.0.0/5 }
+        - ipBlock: { cidr: 168.0.0.0/8 }
+        - ipBlock: { cidr: 169.0.0.0/9 }
+        - ipBlock: { cidr: 169.128.0.0/10 }
+        - ipBlock: { cidr: 169.192.0.0/11 }
+        - ipBlock: { cidr: 169.224.0.0/12 }
+        - ipBlock: { cidr: 169.240.0.0/13 }
+        - ipBlock: { cidr: 169.248.0.0/14 }
+        - ipBlock: { cidr: 169.252.0.0/15 }
+        - ipBlock: { cidr: 169.255.0.0/16 }
+        - ipBlock: { cidr: 170.0.0.0/7 }
+        - ipBlock: { cidr: 172.0.0.0/12 }
+        - ipBlock: { cidr: 172.32.0.0/11 }
+        - ipBlock: { cidr: 172.64.0.0/10 }
+        - ipBlock: { cidr: 172.128.0.0/9 }
+        - ipBlock: { cidr: 173.0.0.0/8 }
+        - ipBlock: { cidr: 174.0.0.0/7 }
+        - ipBlock: { cidr: 176.0.0.0/4 }
+        - ipBlock: { cidr: 192.0.0.0/9 }
+        - ipBlock: { cidr: 192.128.0.0/11 }
+        - ipBlock: { cidr: 192.160.0.0/13 }
+        - ipBlock: { cidr: 192.169.0.0/16 }
+        - ipBlock: { cidr: 192.170.0.0/15 }
+        - ipBlock: { cidr: 192.172.0.0/14 }
+        - ipBlock: { cidr: 192.176.0.0/12 }
+        - ipBlock: { cidr: 192.192.0.0/10 }
+        - ipBlock: { cidr: 193.0.0.0/8 }
+        - ipBlock: { cidr: 194.0.0.0/7 }
+        - ipBlock: { cidr: 196.0.0.0/6 }
+        - ipBlock: { cidr: 200.0.0.0/5 }
+        - ipBlock: { cidr: 208.0.0.0/4 }
+      ports: [{ port: 443, protocol: TCP }]

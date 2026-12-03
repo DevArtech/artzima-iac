@@ -9,3 +9,4 @@ resources:
   - database.yaml
   - helmrelease.yaml
   - export.yaml
+  - networkpolicy.yaml # default deny + the allowed flows (audit B-K3)
