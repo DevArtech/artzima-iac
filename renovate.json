@@ -1,12 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Everything in this repo is pinned; Renovate proposes the bumps. Patch + digest updates automerge once CI (.github/workflows/ci.yml) is green; minor updates wait for a human merge; MAJOR updates need an explicit approval on the Dependency Dashboard first. docs/OPERATOR-SETUP.md 'later'.",
+  "description": "Everything in this repo is pinned; Renovate proposes the bumps. Every update waits 3 days after its release (minimumReleaseAge). Patch + digest updates automerge once CI (.github/workflows/ci.yml) is green, EXCEPT the security-critical components (last rule); minor updates wait for a human merge; MAJOR updates need an explicit approval on the Dependency Dashboard first. Third-party images are pinned by digest (pinDigests). docs/OPERATOR-SETUP.md 'later', docs/security-hardening.md (audit B-C1, B-K7).",
   "extends": ["config:recommended", ":dependencyDashboard", ":disableRateLimiting"],
   "timezone": "Etc/UTC",
   "schedule": ["before 6am on monday"],
   "labels": ["dependencies"],
   "prConcurrentLimit": 10,
   "rebaseWhen": "conflicted",
+  "minimumReleaseAge": "3 days",
   "flux": { "managerFilePatterns": ["/^k8s/.+\\.ya?ml$/"] },
   "kubernetes": { "managerFilePatterns": ["/^k8s/.+\\.ya?ml$/"] },
   "helm-values": { "managerFilePatterns": ["/^k8s/.+\\.ya?ml$/"] },
@@ -92,6 +93,17 @@
       "labels": ["dependencies", "major"]
     },
     {
+      "description": "Digest pinning (audit B-K7): third-party images in plain manifests and app-template values get tag@sha256 PRs, so a re-pushed tag cannot change what runs.",
+      "matchManagers": ["kubernetes", "helm-values"],
+      "matchDatasources": ["docker"],
+      "pinDigests": true
+    },
+    {
+      "description": "No digest pinning in generated files: Flux's bootstrap manifest (flux bootstrap rewrites it) and scripts/render.py's outputs (its regex manager has no digest group, so a pin would break `render.py --check`).",
+      "matchFileNames": ["k8s/clusters/artzima/flux-system/**", "k8s/apps/backups/maintenance.yaml", "k8s/apps/backups/volsync.yaml", "k8s/secrets/backups/restic.yaml", "scripts/render.py"],
+      "pinDigests": false
+    },
+    {
       "description": "Talos, Kubernetes, Proxmox-facing tools: never automerge (cluster upgrades are a manual runbook)",
       "matchPackageNames": ["siderolabs/talos", "kubernetes/kubernetes", "ghcr.io/siderolabs/**"],
       "automerge": false
@@ -113,6 +125,19 @@
       "description": "Budgeteer (private GHCR package built by DevArtech/budgeteer on every main push; tag <commit sha>@sha256:<digest>). Renovate cannot read it today (no GHCR token for the hosted app), so bumps are by hand (docs/budgeteer.md 'Update'). It holds real financial data and runs migrations at start: never automerge. Placed last so it beats the patch/digest rule.",
       "matchPackageNames": ["ghcr.io/devartech/budgeteer"],
       "groupName": "budgeteer",
+      "automerge": false
+    },
+    {
+      "description": "Security-critical components never automerge (audit B-C1): the public edge (cloudflared, Traefik), the password vault (Vaultwarden), secrets (External Secrets), tailnet access (Tailscale operator + proxies), the deployer (Flux) and the databases (CloudNativePG + barman plugin). A human reads the release notes and merges. Placed last so its automerge:false beats the patch/digest rule.",
+      "matchPackageNames": [
+        "cloudflare/cloudflared", "**/cloudflared",
+        "traefik", "**/traefik",
+        "vaultwarden/server", "**/vaultwarden/server",
+        "external-secrets", "**/external-secrets/**",
+        "tailscale-operator", "tailscale/**", "**/tailscale/**",
+        "fluxcd/flux2", "**/fluxcd/**",
+        "cloudnative-pg", "plugin-barman-cloud", "**/cloudnative-pg/**"
+      ],
       "automerge": false
     }
   ]
