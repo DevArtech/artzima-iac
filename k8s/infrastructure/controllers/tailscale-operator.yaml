@@ -27,5 +27,11 @@ spec:
   values:
     operatorConfig:
       hostname: artzima-k8s-operator
+    # The operator's Kubernetes API proxy is OFF (audit B-K2, F8a, 2026-12-03): in "true" mode the operator
+    # could impersonate any user or group (system:masters included) for tailnet identities with the
+    # tailscale.com/cap/kubernetes grant. Nothing used it: kubectl reaches the API VIP through the subnet
+    # routers with the tofu kubeconfig (docs/decisions.md "Tailscale for admin"), and the proxy logged no
+    # request in 8 days. To use kubectl via the operator one day: set "true" (or "noauth" with a narrow
+    # grant) AND map the grant to a named group, never system:masters.
     apiServerProxyConfig:
-      mode: "true"
+      mode: "false"
