@@ -1,0 +1,272 @@
+---
+# Default deny for the monitoring namespace (audit B-K3, F24; docs/security-hardening.md), enforced by
+# kube-network-policies (fail-open; docs/tripwire.md "The egress wall"). Kubelet probes are node traffic and
+# bypass it; node-exporter runs on the host network, which NetworkPolicy does not cover (it is behind
+# kube-rbac-proxy instead). Policies are additive: this one is the base for every pod here, the ones below
+# add what single workloads need. Flows found 2026-12-03 from Prometheus's live target list, the manifests
+# and the alert path (NAS -> relay -> hq-egress -> HQ).
+#   in:  anything inside the namespace (Prometheus scrapes, Grafana -> Prometheus/Alertmanager, admin sync).
+#   out: CoreDNS; inside the namespace; the Kubernetes API (endpoints = node addresses :6443).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: monitoring
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - podSelector: {}
+    - to:
+        - ipBlock: { cidr: "${lab_subnet}" }
+      ports: [{ port: 6443, protocol: TCP }]
+---
+# Prometheus scrapes pods in every namespace (any port) and the nodes: kubelet 10250, node-exporter 9100
+# (kube-rbac-proxy), etcd metrics 2381, the API server 6443.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus-scrape
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: prometheus } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {}
+    - to:
+        - ipBlock: { cidr: "${lab_subnet}" }
+      ports:
+        - { port: 10250, protocol: TCP }
+        - { port: 9100, protocol: TCP }
+        - { port: 2381, protocol: TCP }
+        - { port: 6443, protocol: TCP }
+---
+# Grafana: the public route (Traefik, via the Cloudflare tunnel) on 3000.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana-public
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: grafana } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+      ports: [{ port: 3000, protocol: TCP }]
+---
+# Alerts to HQ: Alertmanager's webhook and the NAS alert relay go to the hq-egress Tailscale proxy pod (4800).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: alerts-to-hq
+  namespace: monitoring
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [alertmanager, nas-alert-relay] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: tailscale } }
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource: hq-egress
+              tailscale.com/parent-resource-ns: monitoring
+      ports: [{ port: 4800, protocol: TCP }]
+---
+# The NAS posts its backup alerts to the relay at the API VIP:4800 (externalIPs; arrives from a lab address,
+# after kube-proxy's DNAT/SNAT) -> pod port 8080. POST only (nginx), forwarded to HQ.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nas-alert-relay-in
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: nas-alert-relay } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: "${lab_subnet}" }
+      ports: [{ port: 8080, protocol: TCP }]
+---
+# The Prometheus operator's admission webhook (failurePolicy Ignore) is called by the API server from the
+# node addresses.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: operator-webhook
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: kube-prometheus-stack-prometheus-operator } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: "${lab_subnet}" }
+      ports: [{ port: 10250, protocol: TCP }]
+---
+# Exporters reach their one device each: the Proxmox API (8006) and the NUT server (3493).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pve-exporter-out
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: pve-exporter } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: "${pve_api_host}/32" }
+      ports: [{ port: 8006, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nut-exporter-out
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: nut-exporter } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: "${nut_server_ip}/32" }
+      ports: [{ port: 3493, protocol: TCP }]
+---
+# Grafana's update/plugin checks (grafana.com) on 443. PUBLIC IPv4 only (Budgeteer's proven list;
+# test_wall.py checks the copy): never the LAN, NAS, pods or the tailnet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana-internet
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: grafana } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 1.0.0.0/8 }
+        - ipBlock: { cidr: 2.0.0.0/7 }
+        - ipBlock: { cidr: 4.0.0.0/6 }
+        - ipBlock: { cidr: 8.0.0.0/7 }
+        - ipBlock: { cidr: 11.0.0.0/8 }
+        - ipBlock: { cidr: 12.0.0.0/6 }
+        - ipBlock: { cidr: 16.0.0.0/4 }
+        - ipBlock: { cidr: 32.0.0.0/3 }
+        - ipBlock: { cidr: 64.0.0.0/3 }
+        - ipBlock: { cidr: 96.0.0.0/6 }
+        - ipBlock: { cidr: 100.0.0.0/10 }
+        - ipBlock: { cidr: 100.128.0.0/9 }
+        - ipBlock: { cidr: 101.0.0.0/8 }
+        - ipBlock: { cidr: 102.0.0.0/7 }
+        - ipBlock: { cidr: 104.0.0.0/5 }
+        - ipBlock: { cidr: 112.0.0.0/5 }
+        - ipBlock: { cidr: 120.0.0.0/6 }
+        - ipBlock: { cidr: 124.0.0.0/7 }
+        - ipBlock: { cidr: 126.0.0.0/8 }
+        - ipBlock: { cidr: 128.0.0.0/3 }
+        - ipBlock: { cidr: 160.0.0.0/5 }
+        - ipBlock: { cidr: 168.0.0.0/8 }
+        - ipBlock: { cidr: 169.0.0.0/9 }
+        - ipBlock: { cidr: 169.128.0.0/10 }
+        - ipBlock: { cidr: 169.192.0.0/11 }
+        - ipBlock: { cidr: 169.224.0.0/12 }
+        - ipBlock: { cidr: 169.240.0.0/13 }
+        - ipBlock: { cidr: 169.248.0.0/14 }
+        - ipBlock: { cidr: 169.252.0.0/15 }
+        - ipBlock: { cidr: 169.255.0.0/16 }
+        - ipBlock: { cidr: 170.0.0.0/7 }
+        - ipBlock: { cidr: 172.0.0.0/12 }
+        - ipBlock: { cidr: 172.32.0.0/11 }
+        - ipBlock: { cidr: 172.64.0.0/10 }
+        - ipBlock: { cidr: 172.128.0.0/9 }
+        - ipBlock: { cidr: 173.0.0.0/8 }
+        - ipBlock: { cidr: 174.0.0.0/7 }
+        - ipBlock: { cidr: 176.0.0.0/4 }
+        - ipBlock: { cidr: 192.0.0.0/9 }
+        - ipBlock: { cidr: 192.128.0.0/11 }
+        - ipBlock: { cidr: 192.160.0.0/13 }
+        - ipBlock: { cidr: 192.169.0.0/16 }
+        - ipBlock: { cidr: 192.170.0.0/15 }
+        - ipBlock: { cidr: 192.172.0.0/14 }
+        - ipBlock: { cidr: 192.176.0.0/12 }
+        - ipBlock: { cidr: 192.192.0.0/10 }
+        - ipBlock: { cidr: 193.0.0.0/8 }
+        - ipBlock: { cidr: 194.0.0.0/7 }
+        - ipBlock: { cidr: 196.0.0.0/6 }
+        - ipBlock: { cidr: 200.0.0.0/5 }
+        - ipBlock: { cidr: 208.0.0.0/4 }
+      ports: [{ port: 443, protocol: TCP }]
+---
+# The VolSync restic mover that backs up Grafana's PVC to B2 (nightly): HTTPS to B2 only, PUBLIC IPv4 only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: volsync-mover-b2
+  namespace: monitoring
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/created-by: volsync } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 1.0.0.0/8 }
+        - ipBlock: { cidr: 2.0.0.0/7 }
+        - ipBlock: { cidr: 4.0.0.0/6 }
+        - ipBlock: { cidr: 8.0.0.0/7 }
+        - ipBlock: { cidr: 11.0.0.0/8 }
+        - ipBlock: { cidr: 12.0.0.0/6 }
+        - ipBlock: { cidr: 16.0.0.0/4 }
+        - ipBlock: { cidr: 32.0.0.0/3 }
+        - ipBlock: { cidr: 64.0.0.0/3 }
+        - ipBlock: { cidr: 96.0.0.0/6 }
+        - ipBlock: { cidr: 100.0.0.0/10 }
+        - ipBlock: { cidr: 100.128.0.0/9 }
+        - ipBlock: { cidr: 101.0.0.0/8 }
+        - ipBlock: { cidr: 102.0.0.0/7 }
+        - ipBlock: { cidr: 104.0.0.0/5 }
+        - ipBlock: { cidr: 112.0.0.0/5 }
+        - ipBlock: { cidr: 120.0.0.0/6 }
+        - ipBlock: { cidr: 124.0.0.0/7 }
+        - ipBlock: { cidr: 126.0.0.0/8 }
+        - ipBlock: { cidr: 128.0.0.0/3 }
+        - ipBlock: { cidr: 160.0.0.0/5 }
+        - ipBlock: { cidr: 168.0.0.0/8 }
+        - ipBlock: { cidr: 169.0.0.0/9 }
+        - ipBlock: { cidr: 169.128.0.0/10 }
+        - ipBlock: { cidr: 169.192.0.0/11 }
+        - ipBlock: { cidr: 169.224.0.0/12 }
+        - ipBlock: { cidr: 169.240.0.0/13 }
+        - ipBlock: { cidr: 169.248.0.0/14 }
+        - ipBlock: { cidr: 169.252.0.0/15 }
+        - ipBlock: { cidr: 169.255.0.0/16 }
+        - ipBlock: { cidr: 170.0.0.0/7 }
+        - ipBlock: { cidr: 172.0.0.0/12 }
+        - ipBlock: { cidr: 172.32.0.0/11 }
+        - ipBlock: { cidr: 172.64.0.0/10 }
+        - ipBlock: { cidr: 172.128.0.0/9 }
+        - ipBlock: { cidr: 173.0.0.0/8 }
+        - ipBlock: { cidr: 174.0.0.0/7 }
+        - ipBlock: { cidr: 176.0.0.0/4 }
+        - ipBlock: { cidr: 192.0.0.0/9 }
+        - ipBlock: { cidr: 192.128.0.0/11 }
+        - ipBlock: { cidr: 192.160.0.0/13 }
+        - ipBlock: { cidr: 192.169.0.0/16 }
+        - ipBlock: { cidr: 192.170.0.0/15 }
+        - ipBlock: { cidr: 192.172.0.0/14 }
+        - ipBlock: { cidr: 192.176.0.0/12 }
+        - ipBlock: { cidr: 192.192.0.0/10 }
+        - ipBlock: { cidr: 193.0.0.0/8 }
+        - ipBlock: { cidr: 194.0.0.0/7 }
+        - ipBlock: { cidr: 196.0.0.0/6 }
+        - ipBlock: { cidr: 200.0.0.0/5 }
+        - ipBlock: { cidr: 208.0.0.0/4 }
+      ports: [{ port: 443, protocol: TCP }]

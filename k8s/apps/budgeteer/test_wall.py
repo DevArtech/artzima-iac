@@ -36,9 +36,10 @@ class EgressWall(unittest.TestCase):
         copies = [k8s / p for p in ("apps/backups/networkpolicy.yaml", "apps/monitoring/networkpolicy.yaml",
                                      "apps/paperless/networkpolicy.yaml", "apps/vaultwarden/networkpolicy.yaml")]
         for f in [c for c in copies if c.exists()]:
-            theirs = sorted(re.findall(r"- ipBlock: \{ cidr: ([0-9./]+) \}", f.read_text()))
-            if theirs:
-                self.assertEqual(theirs, mine, f"{f}: public egress list differs from Budgeteer's proven set")
+            for doc in f.read_text().split("\n---\n"):  # one NetworkPolicy per document
+                theirs = sorted(re.findall(r"- ipBlock: \{ cidr: ([0-9./]+) \}", doc))
+                if theirs:
+                    self.assertEqual(theirs, mine, f"{f}: public egress list differs from Budgeteer's proven set")
 
 
 if __name__ == "__main__":

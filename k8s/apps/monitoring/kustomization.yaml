@@ -10,6 +10,7 @@ namespace: monitoring
 resources:
   - grafana-admin-sync.yaml
   - hq-egress.yaml # the tailnet route to Headquarters for alerts
+  - networkpolicy.yaml # default deny + the allowed flows (audit B-K3)
 generatorOptions:
   disableNameSuffixHash: true
   labels:
