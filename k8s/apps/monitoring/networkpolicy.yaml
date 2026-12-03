@@ -100,8 +100,8 @@ spec:
   ingress:
     - ports: [{ port: 8080, protocol: TCP }]
 ---
-# The Prometheus operator's admission webhook (failurePolicy Ignore) is called by the API server from the
-# node addresses.
+# The Prometheus operator's admission webhook (TLS, failurePolicy Ignore) is called by the API server from a
+# node; across nodes that arrives from the node's flannel address, so the rule is by port only.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -111,9 +111,7 @@ spec:
   podSelector: { matchLabels: { app.kubernetes.io/name: kube-prometheus-stack-prometheus-operator } }
   policyTypes: [Ingress]
   ingress:
-    - from:
-        - ipBlock: { cidr: "${lab_subnet}" }
-      ports: [{ port: 10250, protocol: TCP }]
+    - ports: [{ port: 10250, protocol: TCP }]
 ---
 # Exporters reach their one device each: the Proxmox API (8006) and the NUT server (3493).
 apiVersion: networking.k8s.io/v1
