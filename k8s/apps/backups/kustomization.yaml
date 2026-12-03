@@ -8,3 +8,4 @@ kind: Kustomization
 resources:
   - volsync.yaml # generated
   - maintenance.yaml # generated: retention (maintenance key) + monthly restore self-checks
+  - networkpolicy.yaml # default deny for the backup namespace: DNS + B2 (443) only (audit B-K3)

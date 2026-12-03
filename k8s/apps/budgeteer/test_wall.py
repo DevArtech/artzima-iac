@@ -28,6 +28,18 @@ class EgressWall(unittest.TestCase):
     def test_only_https_and_imaps(self):
         self.assertEqual(sorted(int(p) for p in re.findall(r"port: (\d+)", self.internet)), [443, 993])
 
+    def test_namespace_walls_reuse_exactly_this_public_list(self):
+        """The default-deny policies of other namespaces (audit B-K3) copy this public-only list for
+        their internet egress; each copy must be exactly this set, so a later edit cannot widen one."""
+        mine = sorted(re.findall(r"cidr: ([0-9./]+) ", self.internet))
+        k8s = HERE.parent.parent
+        copies = [k8s / p for p in ("apps/backups/networkpolicy.yaml", "apps/monitoring/networkpolicy.yaml",
+                                     "apps/paperless/networkpolicy.yaml", "apps/vaultwarden/networkpolicy.yaml")]
+        for f in [c for c in copies if c.exists()]:
+            theirs = sorted(re.findall(r"- ipBlock: \{ cidr: ([0-9./]+) \}", f.read_text()))
+            if theirs:
+                self.assertEqual(theirs, mine, f"{f}: public egress list differs from Budgeteer's proven set")
+
 
 if __name__ == "__main__":
     unittest.main()
