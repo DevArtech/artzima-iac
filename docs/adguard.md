@@ -84,6 +84,17 @@ without printing either). Tests:
 - The door survives on its own: rules removed by hand were back within 75 s (cron). The full Firewalla ruleset
   differs from the backup taken just before by exactly the six tagged rules.
 
+**2026-12-02** (moved off the NAS, commit 0201a54): pod `Running 1/1` with volumes `data` (emptyDir), `seed`, `tmp`;
+`grep -c nfs` on the pod spec and on `/proc/mounts` inside the container both `0`; no PVC in the namespace; the
+old PV is `Released` / `Retain` (NAS folder untouched). Init log "seeded the config from git"; the admin user and
+hash in the running config match the ExternalSecret (same login as before). DNS listened 0.1 s after the start,
+the three lists (269 426 rules) were loaded 6 s later. From the workstation through the door, UDP and TCP:
+`example.com` resolves, `doubleclick.net` and `pagead2.googlesyndication.com` answer `0.0.0.0`, `k8s.<lab domain>`
+the VIP, `cloudflare.com` has the AD flag, `dnssec-failed.org` SERVFAIL. **Gap during the rollout** (dig every
+second on the door, 1 s timeout): one lost query, about 3 s between the last answer of the old pod and the first
+of the new one; for the first 6 s the new pod answered but did not block yet (lists still loading). The same loop
+also lost a single query about once a minute before and after the rollout (background, not the change).
+
 ## Limits (be honest)
 
 - **The Firewalla rewrites routed port 53.** Its DNS handling DNATs every port-53 packet from the lab LAN and VPN
@@ -93,7 +104,8 @@ without printing either). Tests:
   ASUS in between, home queries all look like one client anyway.
 - **A single pod.** A node loss is seconds to a minute without the lab resolver; the ASUS then uses
   DNS server 2 (fail-open), so the house does not notice. A rollout (image bump, config change) starts the new
-  pod first and stops the old one only when the new one is Ready (`maxUnavailable: 0`, 5 s `preStop`).
+  pod first and stops the old one only when the new one is Ready (`maxUnavailable: 0`, 5 s `preStop`); measured:
+  one lost query, and about 6 s without blocking while the new pod downloads its lists.
 - **Volatile history.** Stats, the query log, UI logins and UI-made changes are lost when the pod is replaced
   (on purpose, see [storage](#storage-no-nas-since-2026-12-02)).
 - The three lists are third-party; an update can block something you need: see "Allow a domain".
