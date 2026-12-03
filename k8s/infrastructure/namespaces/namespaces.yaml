@@ -4,6 +4,8 @@ kind: Namespace
 metadata:
   name: traefik
   labels:
+    pod-security.kubernetes.io/warn: baseline # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: baseline
     # hostPort 80/443 DaemonSet
     pod-security.kubernetes.io/enforce: privileged
 ---
@@ -11,27 +13,41 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: external-secrets # ESO + its ONE bootstrap Secret (make eso-bootstrap)
+  labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: cloudflared
+  labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: cert-manager
+  labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: cnpg-system
+  labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: monitoring
   labels:
+    pod-security.kubernetes.io/warn: baseline # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: baseline
     # node-exporter needs hostNetwork/hostPID
     pod-security.kubernetes.io/enforce: privileged
 ---
@@ -40,6 +56,8 @@ kind: Namespace
 metadata:
   name: tailscale
   labels:
+    pod-security.kubernetes.io/warn: baseline # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: baseline
     # proxies need NET_ADMIN
     pod-security.kubernetes.io/enforce: privileged
 ---
@@ -47,17 +65,25 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: external # Services/EndpointSlices for apps outside k8s
+  labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: wizarr
+  labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: media # arr stack + qBittorrent/gluetun + Seerr + its CNPG Postgres (k8s/apps/media)
   labels:
+    pod-security.kubernetes.io/warn: baseline # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: baseline
     # The gluetun sidecar needs NET_ADMIN and the /dev/net/tun hostPath device,
     # which Talos' default "baseline" Pod Security level rejects. Every other
     # media pod still runs non-root with all capabilities dropped.
@@ -70,6 +96,8 @@ kind: Namespace
 metadata:
   name: vaultwarden # Vaultwarden + its CNPG Postgres + nightly NAS backup (k8s/apps/vaultwarden)
   labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
     artzima.io/cnpg-offsite: "true" # gets Secret b2-pg (CNPG barman-cloud -> B2), k8s/secrets/backups
 ---
 apiVersion: v1
@@ -77,6 +105,8 @@ kind: Namespace
 metadata:
   name: paperless # Paperless-ngx (tailnet only) + CNPG Postgres + Valkey/Tika/Gotenberg (k8s/apps/paperless)
   labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
     artzima.io/cnpg-offsite: "true" # gets Secret b2-pg (CNPG barman-cloud -> B2), k8s/secrets/backups
 ---
 apiVersion: v1
@@ -84,6 +114,8 @@ kind: Namespace
 metadata:
   name: gameroom # The Gameroom: public board-game site + its SQLite PVC (k8s/apps/gameroom)
   labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
     artzima.io/ghcr-pull: "true" # gets the ghcr-pull Secret: private ghcr.io/devartech/the-gameroom
 ---
 apiVersion: v1
@@ -91,17 +123,25 @@ kind: Namespace
 metadata:
   name: budgeteer # Budgeteer: household budget, TAILNET ONLY, SQLite PVC (k8s/apps/budgeteer)
   labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
     artzima.io/ghcr-pull: "true" # gets the ghcr-pull Secret: private ghcr.io/devartech/budgeteer
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: volsync-system # VolSync controller
+  labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
 ---
 apiVersion: v1
 kind: Namespace
 metadata:
   name: backup # backup maintenance + restore self-check CronJobs; VolSync sources for plain NAS folders
+  labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
   annotations:
     # Movers here run as root (uid 0 in backups.yml) so they can read files of any
     # owner in those NAS folders; read-only use, docs/backups.md.
@@ -112,4 +152,88 @@ kind: Namespace
 metadata:
   name: adguard # AdGuard Home: extra LAN DNS resolver, web UI on the tailnet (k8s/apps/adguard)
   labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/enforce: restricted
+# ---------------------------------------------------------------------------
+# Default ServiceAccounts: no API token in pods that do not name their own ServiceAccount (audit B-K8).
+# Nothing binds a role to these (checked 2026-12-03), and no workload running as `default` talks to the
+# API; workloads that need it have their own ServiceAccount (paperless-exporter, *-db-restore-runner,
+# grafana-admin-sync, ...). A new app that needs the API: give it its own ServiceAccount + Role.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: adguard
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: backup
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: budgeteer
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: cloudflared
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: external
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: gameroom
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: media
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: monitoring
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: paperless
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: vaultwarden
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: wizarr
+automountServiceAccountToken: false
