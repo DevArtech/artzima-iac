@@ -85,8 +85,10 @@ spec:
               tailscale.com/parent-resource-ns: monitoring
       ports: [{ port: 4800, protocol: TCP }]
 ---
-# The NAS posts its backup alerts to the relay at the API VIP:4800 (externalIPs; arrives from a lab address,
-# after kube-proxy's DNAT/SNAT) -> pod port 8080. POST only (nginx), forwarded to HQ.
+# The NAS posts its backup alerts to the relay at the API VIP:4800 (externalIPs) -> pod port 8080. Port only,
+# any source: when the pod runs on another node than the VIP, kube-proxy masquerades the NAS's packets to the
+# node's flannel address (pod network), so a lab-subnet rule blocked it (seen 2026-12-03). Same as AdGuard's
+# DNS rule. The relay answers POST only and forwards only to HQ.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -96,9 +98,7 @@ spec:
   podSelector: { matchLabels: { app.kubernetes.io/name: nas-alert-relay } }
   policyTypes: [Ingress]
   ingress:
-    - from:
-        - ipBlock: { cidr: "${lab_subnet}" }
-      ports: [{ port: 8080, protocol: TCP }]
+    - ports: [{ port: 8080, protocol: TCP }]
 ---
 # The Prometheus operator's admission webhook (failurePolicy Ignore) is called by the API server from the
 # node addresses.
