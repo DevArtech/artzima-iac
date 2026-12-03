@@ -1,0 +1,36 @@
+---
+# Default deny for the whole wizarr namespace (audit B-K3, F24; docs/security-hardening.md), enforced by
+# kube-network-policies (fail-open; docs/tripwire.md "The egress wall"). Kubelet probes are node traffic
+# and bypass it. Policies match pod/endpoint addresses after Service DNAT.
+#   in:  Traefik (the public route wizarr.<domain>, via the Cloudflare tunnel) and this namespace (the
+#        wizarr-setup Job) on 5690.
+#   out: CoreDNS; this namespace (setup Job -> wizarr Service); Jellyfin (the `external/jellyfin` Service,
+#        an EndpointSlice to the Jellyfin LXC). Nothing else: logs and live sockets (2026-12-03) showed
+#        only Jellyfin. Guests open the public Jellyfin URL in their own browser, not through Wizarr.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: wizarr
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+      ports: [{ port: 5690, protocol: TCP }]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - podSelector: {}
+      ports: [{ port: 5690, protocol: TCP }]
+    - to:
+        - ipBlock: { cidr: "${jellyfin_ip}/32" }
+      ports:
+        - port: ${jellyfin_port}
+          protocol: TCP

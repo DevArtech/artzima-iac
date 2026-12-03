@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - helmrelease.yaml
   - setup.yaml # idempotent first-run Job (admin, Jellyfin server, libraries)
+  - networkpolicy.yaml # default deny + the allowed flows (audit B-K3)
 generatorOptions:
   disableNameSuffixHash: true # the Job references the ConfigMap by name
   labels:
