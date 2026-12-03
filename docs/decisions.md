@@ -1128,3 +1128,19 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
 - **Cost:** one more device on the home path. If the ASUS dies the whole home loses internet until the
   rollback ([disaster recovery P6](disaster-recovery.md#p6-home-network-rollback-asus-down-or-replaced)).
 - **Docs:** [home network](home-network.md). **Undo:** that rollback runbook, or `git revert` for the docs.
+
+## AdGuard runs without the NAS because DNS must outlive it (2026-12-02)
+
+- **Decision (operator, 22:22, before a NAS disk swap):** AdGuard Home keeps nothing on the NAS. Its PVC on
+  `nfs-artnas` is gone; config, lists, stats and query log live in an `emptyDir` on the node, and the config is
+  written from git at every pod start (the seed init container, now unconditional).
+- **Why:** the whole house uses AdGuard as DNS 1 (ASUS → Firewalla door → VIP:53). With the NAS off, the pod hung
+  on NFS I/O but kept port 53 open, so every home query waited for DNS 1 to time out before the ASUS tried DNS 2.
+  The NAS has its own maintenance (disk swaps, rebuilds, reboots); home DNS must not follow it.
+- **Trade-off:** stats, the query log (both now 24 h), UI logins and changes made in the UI are lost when the pod
+  is replaced. Lasting changes go in `k8s/apps/adguard/AdGuardHome.yaml`. The live config was compared with git
+  before the switch: no UI-only rules, clients or lists existed, so nothing was lost. Rollouts are now
+  `RollingUpdate` with `maxUnavailable: 0` (the old pod answers until the new one is Ready); `replicas` stays 1.
+- **Not changed:** Service, VIP, ports, NetworkPolicy, resources, the Firewalla door, the ASUS, Cloudflare. The old
+  NAS folder `k8s/adguard/adguard` stays as a backup.
+- **Undo:** [adguard](adguard.md#storage-no-nas-since-2026-12-02): one `git revert`, which re-attaches the same NAS folder.

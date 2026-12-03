@@ -1,13 +1,7 @@
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: adguard
-  namespace: adguard
-spec:
-  accessModes: ["ReadWriteOnce"]
-  storageClassName: nfs-artnas # NAS /volume1/Artzima/k8s/adguard/adguard: conf/ (AdGuardHome.yaml) and work/ (stats, query log, filters)
-  resources: { requests: { storage: 1Gi } }
----
+# No PVC on purpose (2026-12-02): DNS for the whole home must outlive the NAS, so AdGuard keeps nothing on NFS.
+# conf/ and work/ live in an emptyDir on the node; the config is seeded from git at every pod start, the
+# filter lists re-download, stats and the query log are volatile (docs/adguard.md "Storage"). The old NFS
+# folder /volume1/Artzima/k8s/adguard/adguard stays on the NAS untouched (PV was Retain).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -21,8 +15,10 @@ metadata:
   name: adguard
   namespace: adguard
 spec:
-  replicas: 1 # one writer on the PVC; the VIP and kube-proxy already give the failover that matters
-  strategy: { type: Recreate }
+  replicas: 1 # the VIP and kube-proxy already give the failover that matters
+  strategy: # nothing shared on disk any more: start the new pod, wait until it is Ready, then stop the old one
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
   selector:
     matchLabels: { app: adguard }
   template:
@@ -51,14 +47,10 @@ spec:
               mkdir -p /data/conf /data/work
               HASH="$(printf '%s' "$ADGUARD_PASSWORD_BCRYPT_B64" | base64 -d)"
               CONF=/data/conf/AdGuardHome.yaml
-              if [ ! -s "$CONF" ]; then
-                sed -e "s|__USER__|$ADGUARD_USER|" -e "s|__BCRYPT__|$HASH|" /seed/AdGuardHome.yaml > "$CONF.tmp"
-                mv "$CONF.tmp" "$CONF"
-                echo "seeded a new config"
-              else
-                sed -i -E "s|^(    password: ).*|\1$HASH|" "$CONF"
-                echo "kept the existing config, refreshed the admin password hash"
-              fi
+              # /data is an emptyDir: git is the truth at every pod start (UI changes do not survive a new pod)
+              sed -e "s|__USER__|$ADGUARD_USER|" -e "s|__BCRYPT__|$HASH|" /seed/AdGuardHome.yaml > "$CONF.tmp"
+              mv "$CONF.tmp" "$CONF"
+              echo "seeded the config from git"
           env:
             - name: ADGUARD_USER
               valueFrom: { secretKeyRef: { name: adguard, key: USER } }
@@ -96,10 +88,12 @@ spec:
             tcpSocket: { port: dns-tcp }
             periodSeconds: 30
             failureThreshold: 4
-          startupProbe:
+          startupProbe: # DNS listens before the blocklists finish downloading (they load in the background)
             tcpSocket: { port: dns-tcp }
-            periodSeconds: 5
-            failureThreshold: 60 # first start downloads the blocklists
+            periodSeconds: 2
+            failureThreshold: 90
+          lifecycle: # let kube-proxy drop the old pod from the Service before it stops answering
+            preStop: { exec: { command: ["sleep", "5"] } }
           resources:
             requests: { cpu: 25m, memory: 128Mi }
             limits: { cpu: "1", memory: 512Mi }
@@ -114,8 +108,8 @@ spec:
             - { name: data, mountPath: /opt/adguardhome/work, subPath: work }
             - { name: tmp, mountPath: /tmp }
       volumes:
-        - name: data
-          persistentVolumeClaim: { claimName: adguard }
+        - name: data # node-local, no NFS: conf/ (seeded) and work/ (filters, 24 h stats and query log)
+          emptyDir: { sizeLimit: 256Mi }
         - name: seed
           configMap: { name: adguard-seed }
         - name: tmp

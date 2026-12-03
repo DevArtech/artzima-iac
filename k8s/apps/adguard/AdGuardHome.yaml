@@ -1,7 +1,7 @@
-# Seed config for AdGuard Home (docs/adguard.md). The init container copies this to the PVC ONLY when no
-# config exists yet, then only refreshes the admin password hash on later starts; everything changed in the
-# web UI afterwards lives on the PVC and wins. The user name and password hash below are placeholders that
-# the init container fills in from the ExternalSecret.
+# Config for AdGuard Home (docs/adguard.md). The init container writes this file into the pod's emptyDir at
+# EVERY pod start (no NFS since 2026-12-02), so this file is the truth: a change made in the web UI lasts only
+# until the pod is replaced. Put lasting changes (allowed domains in user_rules, lists, rewrites) here. The user
+# name and password hash below are placeholders that the init container fills in from the ExternalSecret.
 # No dollar signs in this file: Flux would try to substitute them (only the cluster-vars below are meant).
 http:
   pprof:
@@ -100,14 +100,14 @@ tls:
 querylog:
   dir_path: ""
   ignored: []
-  interval: 168h # 7 days
+  interval: 24h # volatile (emptyDir, lost on a new pod): keep it short
   size_memory: 1000
   enabled: true
   file_enabled: true
 statistics:
   dir_path: ""
   ignored: []
-  interval: 720h # 30 days
+  interval: 24h # volatile like the query log
   enabled: true
 filters:
   - enabled: true

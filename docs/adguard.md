@@ -31,9 +31,9 @@ lab devices  --DHCP DNS--> Firewalla 192.0.2.1 --> 9.9.9.9 / 1.1.1.1 (unchanged;
 | Part | What | Where |
 |---|---|---|
 | App | `adguard/adguardhome` v1.0.0, pinned as tag + digest (Renovate proposes stable releases only), 1 pod, non-root (uid/gid of the media apps), read-only root filesystem, only capability `NET_BIND_SERVICE` (the binary carries it as a file capability; with every capability dropped it will not start), limits 512 Mi / 1 CPU | `k8s/apps/adguard/` (namespace `adguard`) |
-| Storage | 1 Gi PVC on the default `nfs-artnas` class: `conf/AdGuardHome.yaml`, `work/` (stats, query log, downloaded lists). NAS folder `k8s/adguard/adguard`. bbolt (stats DB) runs fine on this NFSv3 mount (tested) | PVC `adguard` |
-| Config | Seeded from a ConfigMap on first start (no setup wizard); after that the file on the PVC is the truth and UI changes persist | `k8s/apps/adguard/AdGuardHome.yaml` |
-| Login | user `admin`, a random password in Infisical `/operator/ADGUARD_PASSWORD`; the pod only gets `/k8s/adguard/USER` and the base64 bcrypt hash `PASSWORD_BCRYPT_B64` via ExternalSecret. The init container writes the hash into the config at every start (so a rotation applies on restart) | `k8s/secrets/adguard/` |
+| Storage | **No NAS, no PVC** (since 2026-12-02, [why](#storage-no-nas-since-2026-12-02)): an `emptyDir` (256 Mi) on the node holds `conf/AdGuardHome.yaml` and `work/` (stats, query log, downloaded lists). Volatile: a new pod starts empty | `emptyDir` `data` |
+| Config | Written from git (a ConfigMap) by the init container at **every pod start** (no setup wizard). Git is the truth: UI changes last only until the pod is replaced | `k8s/apps/adguard/AdGuardHome.yaml` |
+| Login | user `admin`, a random password in Infisical `/operator/ADGUARD_PASSWORD`; the pod only gets `/k8s/adguard/USER` and the base64 bcrypt hash `PASSWORD_BCRYPT_B64` via ExternalSecret (Infisical cloud, not the NAS). The init container writes the hash into the config at every start (so a rotation applies on restart) | `k8s/secrets/adguard/` |
 | DNS on the LAN | Service `adguard-dns`, UDP+TCP **53 on the VIP** (`externalIPs`, like `tripwire` and `nas-alert-relay`). Also `adguard-dns.adguard:53` in the cluster | `k8s/apps/adguard/adguard.yaml` |
 | Web UI | tailnet only: `http://adguard` (MagicDNS, Tailscale operator Service annotation, like Sonarr/Paperless). No Traefik route, no tunnel, not in `/apps.yaml` | same file |
 | Wall | NetworkPolicy, **enforced** ([tripwire](tripwire.md#the-egress-wall)) | same file |
@@ -50,7 +50,8 @@ API VIP, and moves with it if the node holding it dies (seconds). No other addre
   names answer with the AD flag; a bad signature returns SERVFAIL).
 - Lists: AdGuard DNS filter, AdAway, OISD small (about 266 000 rules; refreshed every 24 h from
   `adguardteam.github.io`).
-- Cache 16 MB with optimistic caching. Query log 7 days, statistics 30 days. DoH/DoT *to clients* is off.
+- Cache 16 MB with optimistic caching. Query log and statistics **24 hours**, and only for the life of the pod
+  (node-local `emptyDir`). DoH/DoT *to clients* is off.
 - Rate limit **off**: every LAN client reaches the pod from the same node address (the Service SNATs), so a
   per-client limit would throttle the whole house. The resolver is not reachable from outside the lab.
 - **The lab's own names keep working**: `k8s`, `artnas`, `pbs`, `host01`, `jellyfin`, `llm` + the lab domain are
@@ -90,12 +91,39 @@ without printing either). Tests:
   the Firewalla, not AdGuard (ads not blocked). Test from the home side (the door) or from a lab host.
 - **No per-device statistics**: AdGuard sees a node address for every client (the Service SNATs); with the
   ASUS in between, home queries all look like one client anyway.
-- **A single pod.** A restart or node loss is seconds to a minute without the lab resolver; the ASUS then uses
-  DNS server 2 (fail-open), so the house does not notice.
+- **A single pod.** A node loss is seconds to a minute without the lab resolver; the ASUS then uses
+  DNS server 2 (fail-open), so the house does not notice. A rollout (image bump, config change) starts the new
+  pod first and stops the old one only when the new one is Ready (`maxUnavailable: 0`, 5 s `preStop`).
+- **Volatile history.** Stats, the query log, UI logins and UI-made changes are lost when the pod is replaced
+  (on purpose, see [storage](#storage-no-nas-since-2026-12-02)).
 - The three lists are third-party; an update can block something you need: see "Allow a domain".
 - **The ASUS's own DNS features win over this.** If *DNS Director* (Parental controls / AiProtection) forces a
   DNS on clients, devices under it never reach AdGuard. Turn DNS Director off (or set it to "Router") for devices
   that should use the lab.
+
+## Storage: no NAS (since 2026-12-02)
+
+DNS for the whole house must keep working when the NAS is off (disk swap, NAS reboot, NFS hang). With the old
+NFS PVC, a NAS outage froze AdGuard on NFS I/O while it still held port 53, so every home query waited for the
+ASUS's DNS 1 timeout before trying DNS 2: the house felt broken. Now the pod has **no NFS volume at all**:
+
+- `data` is an `emptyDir` on the node's own disk. The init container writes `conf/AdGuardHome.yaml` from git
+  (ConfigMap `adguard-seed` + the admin hash from the ExternalSecret) at every pod start; AdGuard downloads the
+  three lists in the background (about 266 000 rules, seconds). DNS answers right away from the upstreams; the
+  bootstrap resolvers are plain IP addresses, so nothing waits on a name lookup or a download.
+- Nothing else in the pod's path touches the NAS: the image comes from Docker Hub (no registry mirror), the
+  secret from Infisical cloud through ESO (an outage there leaves the existing Secret in place), the ConfigMap
+  from Flux (git).
+- **Volatile (accepted):** statistics and query log (24 h retention, lost with the pod), UI sessions (log in
+  again), anything changed in the UI (put lasting changes in `AdGuardHome.yaml`).
+- **Old data:** the NAS folder `/volume1/Artzima/k8s/adguard/adguard` (11-29 to 12-02 config, stats, 7-day query
+  log) stays untouched as a backup. The PV was `Retain`; deleting the PVC did not touch the folder.
+- **Check it** (must print `0` and nothing): `kubectl -n adguard get pod -l app=adguard -o jsonpath='{.items[*].spec.volumes}' | grep -c nfs`;
+  `kubectl -n adguard get pvc`.
+- **Revert to the NAS-backed version (one command, then push):**
+  `git revert $(git log -1 --format=%h --grep='^adguard: run without the NAS')` and `git push`. Flux recreates PVC
+  `adguard` on `nfs-artnas`; the class's `subDir` is `<namespace>/<pvc name>`, so it re-attaches the **same** NAS
+  folder with its old config and history (as it did on 2026-12-01). The NAS must be up for that pod to start.
 
 ## Operator steps
 
@@ -125,8 +153,9 @@ servers it had: `94.140.14.14` and `94.140.15.15`), Apply.
 1. **Open it** (any device on your tailnet): `http://adguard`. User `admin`; password: Infisical, project *main*,
    environment *prod*, folder `/operator`, key `ADGUARD_PASSWORD` (copy it to your password manager).
 2. **See what is blocked:** *Query Log* → filter *Blocked*, or the *Dashboard* (top blocked domains).
-3. **Allow a domain:** *Query Log* → the blocked row → **Unblock**. Or *Filters → Custom filtering rules*, add
-   `@@||example.com^`. It lives on the PVC.
+3. **Allow a domain:** *Query Log* → the blocked row → **Unblock** works at once, but **only until the pod is
+   replaced** (restart, node move, image bump). To keep it, add the rule to `user_rules:` in
+   `k8s/apps/adguard/AdGuardHome.yaml` (for example `- "@@||example.com^"`) and push.
 4. **Rotate the password:** in Infisical delete `/operator/ADGUARD_PASSWORD` **and** `/k8s/adguard/PASSWORD_BCRYPT_B64`
    (the hash is derived from the password), run `make gen-secrets`, force a sync
    (`kubectl -n adguard annotate externalsecret adguard force-sync=$(date +%s) --overwrite`), then
@@ -196,11 +225,11 @@ catches that.
 - **Pause blocking only:** UI → Dashboard → *Disable protection*.
 - **Stop the pod, keep everything:** `flux suspend kustomization apps` then `kubectl -n adguard scale deploy/adguard --replicas=0`
   (resume: `scale --replicas=1` and `flux resume kustomization apps`).
-- **Reset the config to the seed:** scale the Deployment to 0, delete `AdGuardHome.yaml` in the NAS folder
-  `k8s/adguard/adguard/conf` by hand (it only holds this config; leave `work/`), scale back to 1: the init
-  container seeds a fresh one. Statistics and the query log are in `work/` and survive.
+- **Reset the config to git:** `kubectl -n adguard rollout restart deploy/adguard` (the new pod is seeded from
+  git, the old one keeps answering until it is Ready; stats and query log start empty).
+- **Go back to the NAS-backed version** (PVC on `nfs-artnas`): see [storage](#storage-no-nas-since-2026-12-02).
 - **Delete the app:** remove `k8s/apps/adguard/`, its line in `k8s/apps/artzima/kustomization.yaml`,
   `k8s/secrets/adguard/` and its line in `k8s/secrets/kustomization.yaml`, the `adguard` namespace in
   `k8s/infrastructure/namespaces/namespaces.yaml`, and the manifest entries (`/k8s/adguard`,
-  `ADGUARD_PASSWORD`); push. Flux prunes it all. The PVC is `Retain`: the NAS folder `k8s/adguard` stays until
-  you delete it by hand. Optionally delete the three Infisical keys.
+  `ADGUARD_PASSWORD`); push. Flux prunes it all. The old NAS folder `k8s/adguard` (from before 2026-12-02) stays
+  until you delete it by hand. Optionally delete the three Infisical keys.
