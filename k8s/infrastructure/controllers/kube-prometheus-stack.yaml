@@ -209,6 +209,19 @@ spec:
                       type: Gauge
                       gauge:
                         path: [status, lastSuccessfulBackup]
+    # node-exporter runs on the host network, so :9100 was plain HTTP /metrics for the whole lab LAN
+    # (audit §3.10, F39). Now node-exporter listens on 127.0.0.1:8100 only and kube-rbac-proxy serves
+    # :9100 over TLS, answering only callers whose token may get services/<node-exporter> (Prometheus;
+    # the chart adds that rule to Prometheus's ClusterRole). NetworkPolicies do not cover hostNetwork pods.
+    prometheus-node-exporter:
+      kubeRBACProxy:
+        enabled: true
+      prometheus:
+        monitor:
+          scheme: https
+          bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+          tlsConfig:
+            insecureSkipVerify: true # kube-rbac-proxy's self-signed serving cert
     prometheus:
       prometheusSpec:
         retention: 15d
