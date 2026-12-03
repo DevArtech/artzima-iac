@@ -282,7 +282,9 @@ def render_routes() -> str:
             })
         routes = []
         if deny:
-            paths = " || ".join(f"PathPrefix(`{x}`)" for x in deny)
+            # Same matcher as setup_paths (case-insensitive, `//` tolerant): a prefix an app
+            # routes loosely must not slip past by spelling (/API/v1, //admin).
+            paths = " || ".join(f"PathRegexp(`{setup_path_regexp(x)}`)" for x in deny)
             routes.append({
                 "kind": "Rule",
                 "match": f"Host(`{a['host']}`) && ({paths})",

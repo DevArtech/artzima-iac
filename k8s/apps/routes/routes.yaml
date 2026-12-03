@@ -85,7 +85,7 @@ spec:
     - web
   routes:
     - kind: Rule
-      match: Host(`vault.${public_domain}`) && (PathPrefix(`/admin`))
+      match: Host(`vault.${public_domain}`) && (PathRegexp(`(?i)^/+admin`))
       priority: 10000
       middlewares:
         - name: public-vault-deny
@@ -182,6 +182,14 @@ spec:
   entryPoints:
     - web
   routes:
+    - kind: Rule
+      match: Host(`budgeteer.${public_domain}`) && (PathRegexp(`(?i)^/+api/+v1`))
+      priority: 10000
+      middlewares:
+        - name: public-budgeteer-deny
+      services:
+        - name: budgeteer
+          port: 80
     - kind: Rule
       match: Host(`budgeteer.${public_domain}`) && (PathRegexp(`(?i)^/+setup`) ||
         PathRegexp(`(?i)^/+api/+setup`)) && (HeaderRegexp(`Cf-Connecting-Ip`, `.*`)

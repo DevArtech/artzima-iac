@@ -90,9 +90,17 @@ tokens stay in your password manager only.
 A token also dies when the admin who made it is disabled or loses admin.
 
 Security notes: tokens are 32 random bytes; only a SHA-256 is stored; a token in the query string is refused;
-bodies are JSON up to 4 KB with known fields only; errors are JSON without stack traces. The API is reachable on
-the public name as well as the tailnet; G.A.R.T.H. should use `http://budgeteer` on the tailnet. To keep it off the
-internet entirely, a Cloudflare WAF rule blocking `/api/v1` on `budgeteer.<domain>` would do it (not set up).
+bodies are JSON up to 4 KB with known fields only; errors are JSON without stack traces.
+
+**The API is tailnet-only (since 2026-12-03, audit B-E2):** `/api/v1` on the public name answers **403** from
+Traefik before Budgeteer sees the request (`deny_paths: [/api/v1]` in `/apps.yaml`, generated route
+`public-budgeteer` in `k8s/apps/routes/routes.yaml`; case-insensitive, `//` tolerant). The tailnet name
+`http://budgeteer` goes from the Tailscale proxy straight to the Service, not through Traefik, so programs
+(G.A.R.T.H.) use `http://budgeteer/api/v1/...`. Check:
+`curl -s -o /dev/null -w '%{http_code}' https://budgeteer.<domain>/api/v1/summary` → `403` (the app's own answer
+without a token would be `401`), and `curl -s http://budgeteer/api/v1/summary` on the tailnet → `401` JSON.
+The local branch `cf-budgeteer-api-block` (a Cloudflare WAF rule; needs *Zone WAF Edit* on the tofu token) is
+**superseded** by this route and was never merged; a WAF rule would only add blocking at the edge as well.
 
 ## Connect the sources (Integrations, admin only)
 
