@@ -394,7 +394,7 @@ itself always runs untagged; install on a native/untagged port.
 | Flux CLI | 2.10.1 |
 | cloudflared (official image) | cloudflare/cloudflared:2026.11.1 |
 | cloudflare/cloudflare provider (`tofu/cloudflare`) | = 5.29.0, current v5 resource names (+ hashicorp/random = 3.9.1) |
-| Traefik chart | 42.4.1 (Traefik v3.7) |
+| Traefik chart | 42.4.3 (Traefik v3.7.20, 2026-12-03: GHSA-3rh5-223h-cpwr, GHSA-42x2-976f-ph52, GHSA-9657-c2gv-wjpj) |
 | cert-manager chart | v1.21.3 |
 | csi-driver-nfs chart | 4.13.6 |
 | cloudnative-pg chart | 0.29.2 (operator 1.30.2) |
