@@ -56,14 +56,26 @@ spec:
         enabled: true
         storageClassName: nfs-artnas
         size: 2Gi
+      # Least privilege (audit B-K1, docs/security-hardening.md): the sidecars read only
+      # ConfigMaps, only in monitoring (every grafana_dashboard/grafana_datasource ConfigMap
+      # lives there). The chart's own Role/ClusterRole always grants Secrets too, so it is
+      # replaced by the Role grafana-sidecar-configmaps below (namespaced: no ClusterRole).
+      rbac:
+        namespaced: true
+        useExistingRole: grafana-sidecar-configmaps
       # Dashboards as code: ConfigMaps labelled grafana_dashboard=1 (k8s/apps/monitoring),
       # each in the folder named by its grafana_folder annotation. The chart's own
       # dashboards have none and stay in the root folder.
       sidecar:
         dashboards:
+          resource: configmap
+          searchNamespace: monitoring
           folderAnnotation: grafana_folder
           provider:
             foldersFromFilesStructure: true
+        datasources:
+          resource: configmap
+          searchNamespace: monitoring
       # Home page: the org preference homeDashboardUID=artzima-overview, set by the grafana-admin-sync
       # Job (k8s/apps/monitoring), not default_home_dashboard_path: that loads a copy only at startup,
       # so dashboard updates didn't show on the home page until Grafana restarted.
@@ -211,3 +223,15 @@ spec:
               resources:
                 requests:
                   storage: 30Gi
+---
+# Grafana's sidecars (dashboards, datasources) list/watch ConfigMaps in monitoring and nothing
+# else: no Secrets, no other namespace (bound by the chart's RoleBinding, rbac.useExistingRole).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: grafana-sidecar-configmaps
+  namespace: monitoring
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch]
