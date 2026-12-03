@@ -24,6 +24,16 @@ spec:
   values:
     controllers:
       main:
+        # Restricted pod (audit B-K8, docs/security-hardening.md): the image's entrypoint already drops to
+        # uid 1000 (owner of the NFS data); starting as 1000 skips its root step. No fsGroup on purpose:
+        # it would chgrp/chmod the files on the NAS. uv needs a writable cache: HOME + UV_CACHE_DIR on /tmp.
+        pod:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
         containers:
           main:
             image:
@@ -31,6 +41,13 @@ spec:
               tag: "v2026.10.1"
             env:
               TZ: America/New_York
+              HOME: /tmp
+              UV_CACHE_DIR: /tmp/uv-cache
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
     service:
       main:
         controller: main
@@ -45,3 +62,7 @@ spec:
         size: 1Gi
         globalMounts:
           - path: /data/database
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

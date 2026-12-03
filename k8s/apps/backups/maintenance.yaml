@@ -53,16 +53,36 @@ spec:
                   value: '4'
                 - name: KEEP_MONTHLY
                   value: '6'
+                - name: HOME
+                  value: /tmp
               envFrom:
                 - secretRef:
                     name: restic-maint
               volumeMounts:
                 - name: cache
                   mountPath: /cache
+                - name: tmp
+                  mountPath: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
           volumes:
             - name: cache
               emptyDir:
                 sizeLimit: 5Gi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -194,6 +214,28 @@ spec:
                   value: when_supported
                 - name: AWS_RESPONSE_CHECKSUM_VALIDATION
                   value: when_supported
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -333,7 +375,29 @@ spec:
                   value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
                 - name: PG_SIZE
                   value: 2Gi
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
           serviceAccountName: seerr-db-restore-runner
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -385,6 +449,28 @@ spec:
                   value: when_supported
                 - name: AWS_RESPONSE_CHECKSUM_VALIDATION
                   value: when_supported
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -524,7 +610,29 @@ spec:
                   value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
                 - name: PG_SIZE
                   value: 5Gi
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
           serviceAccountName: arr-db-restore-runner
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -576,6 +684,28 @@ spec:
                   value: when_supported
                 - name: AWS_RESPONSE_CHECKSUM_VALIDATION
                   value: when_supported
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -715,7 +845,29 @@ spec:
                   value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
                 - name: PG_SIZE
                   value: 2Gi
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
           serviceAccountName: paperless-db-restore-runner
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -767,6 +919,28 @@ spec:
                   value: when_supported
                 - name: AWS_RESPONSE_CHECKSUM_VALIDATION
                   value: when_supported
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -906,4 +1080,26 @@ spec:
                   value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
                 - name: PG_SIZE
                   value: 2Gi
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
           serviceAccountName: vaultwarden-db-restore-runner
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi

@@ -533,10 +533,28 @@ def pg_retention_policy(value: str) -> str:
     return f"RECOVERY WINDOW OF {value[:-1]} {unit}"
 
 
+# Restricted pod for jobs that need no root (audit B-K8): nobody (65534), no capabilities, read-only root,
+# RuntimeDefault seccomp; HOME and scratch on an emptyDir /tmp (kubectl's cache, shell here-docs).
+# Tested 2026-12-03 per image (restic, barman-cloud sidecar, alpine/k8s). NOT for restic-restore-test: it
+# restores files with their owners and xattrs, which needs root.
+RESTRICTED_POD = {"runAsNonRoot": True, "runAsUser": 65534, "runAsGroup": 65534, "fsGroup": 65534,
+                  "seccompProfile": {"type": "RuntimeDefault"}}
+RESTRICTED_CONTAINER = {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
+                        "capabilities": {"drop": ["ALL"]}}
+
+
 def cronjob(name: str, ns: str, schedule: str, container: dict, *, labels: dict | None = None,
             sa: str | None = None, volumes: list | None = None, deadline: int = 6 * 3600,
-            suspend: bool = False) -> dict:
+            suspend: bool = False, restricted: bool = False) -> dict:
+    volumes = list(volumes or [])
+    if restricted:
+        container = {**container, "securityContext": RESTRICTED_CONTAINER,
+                     "env": container.get("env", []) + [{"name": "HOME", "value": "/tmp"}],
+                     "volumeMounts": container.get("volumeMounts", []) + [{"name": "tmp", "mountPath": "/tmp"}]}
+        volumes.append({"name": "tmp", "emptyDir": {"sizeLimit": "1Gi"}})
     pod = {"restartPolicy": "Never", "containers": [container]}
+    if restricted:
+        pod["securityContext"] = RESTRICTED_POD
     if sa:
         pod["serviceAccountName"] = sa
     if volumes:
@@ -573,7 +591,7 @@ def render_maintenance() -> str:
                 {"name": "KEEP_WEEKLY", "value": str(b["backup_restic_keep_weekly"])},
                 {"name": "KEEP_MONTHLY", "value": str(b["backup_restic_keep_monthly"])}],
             "envFrom": restic_from, "volumeMounts": [{"name": "cache", "mountPath": "/cache"}],
-        }, volumes=[cache], suspend=paused),
+        }, volumes=[cache], suspend=paused, restricted=True),
         # Monthly self-check: restore one repository (rotating) and verify it.
         cronjob("restic-restore-test", "backup", b["self_check_restic_cron"], {
             "name": "restic", "image": RESTIC_IMAGE, "command": ["/bin/sh", "-c", RESTIC_TEST_SH],
@@ -596,7 +614,7 @@ def render_maintenance() -> str:
             "env": aws + [{"name": "AWS_DEFAULT_REGION", "value": "${b2_region}"},
                           {"name": "AWS_REQUEST_CHECKSUM_CALCULATION", "value": "when_supported"},
                           {"name": "AWS_RESPONSE_CHECKSUM_VALIDATION", "value": "when_supported"}],
-        }, deadline=2 * 3600, suspend=paused))
+        }, deadline=2 * 3600, suspend=paused, restricted=True))
         # The job's ServiceAccount/Role/RoleBinding must NOT be named like the scratch cluster
         # ("<name>-restore-test"): CNPG creates and owns an SA, Role and RoleBinding named after
         # each Cluster and overwrote ours mid-run (2026-12-02: exec/delete Forbidden, leftover
@@ -631,7 +649,7 @@ def render_maintenance() -> str:
                         {"name": "SERVER", "value": c["server"]},
                         {"name": "DB", "value": c["db"]}, {"name": "PG_IMAGE", "value": c["image"]},
                         {"name": "PG_SIZE", "value": c["size"]}],
-            }, labels=SELF_CHECK, sa=sa, deadline=3 * 3600),
+            }, labels=SELF_CHECK, sa=sa, deadline=3 * 3600, restricted=True),
         ]
     return GEN + "".join("---\n" + dump(x) for x in docs)
 

@@ -20,12 +20,26 @@ spec:
   values:
     controllers:
       main:
+        # Restricted pod (audit B-K8): the image's user is uid 101; it needs a writable /tmp only.
+        pod:
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            seccompProfile:
+              type: RuntimeDefault
         containers:
           main:
             image:
               repository: prompve/prometheus-pve-exporter
               tag: "3.12.0"
             args: ["--config.file=/etc/prometheus/pve.yml"]
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
     service:
       main:
         controller: main
@@ -40,6 +54,10 @@ spec:
           - path: /etc/prometheus/pve.yml
             subPath: pve.yml
             readOnly: true
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
