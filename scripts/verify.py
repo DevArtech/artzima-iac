@@ -87,6 +87,15 @@ def main() -> None:
     group("ExternalSecrets synced", kget("externalsecrets.external-secrets.io"), ready)
     group("PVCs Bound", kget("pvc"), lambda o: (o.get("status", {}).get("phase") == "Bound", o.get("status", {}).get("phase", "?")))
 
+    # Every namespace has at least one NetworkPolicy (audit B-K3, docs/security-hardening.md), except the ones
+    # still open on purpose below (platform namespaces not done yet). A NEW namespace without a policy fails here.
+    still_open = {"default", "kube-system", "kube-public", "kube-node-lease", "cert-manager", "cloudflared",
+                  "cnpg-system", "external", "external-secrets", "tailscale", "traefik", "volsync-system"}
+    with_policy = {p["metadata"]["namespace"] for p in kget("networkpolicies")}
+    missing = sorted(n["metadata"]["name"] for n in kget("namespaces")
+                     if n["metadata"]["name"] not in with_policy | still_open)
+    record("namespaces have a NetworkPolicy (or are listed as still open)", not missing, ", ".join(missing))
+
     def cert(o: dict) -> tuple[bool, str]:
         ok, why = ready(o)
         exp = ts(o.get("status", {}).get("notAfter"))

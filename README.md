@@ -33,6 +33,7 @@ from USB installs through to running apps:
 | Things that can't be automated | Docs | [`docs/manual-steps.md`](docs/manual-steps.md) |
 
 Design rationale: [`docs/decisions.md`](docs/decisions.md). Backups: [`docs/backups.md`](docs/backups.md).
+Security hardening after the 2026-12-03 audit (what changed, how to verify, how to revert): [`docs/security-hardening.md`](docs/security-hardening.md).
 Server evolution and dated decisions: [`docs/JOURNAL.md`](docs/JOURNAL.md).
 **Total or partial loss: [`docs/disaster-recovery.md`](docs/disaster-recovery.md)**, a runbook the
 operator executes alone from a blank laptop (`scripts/dr-tools.sh`), printed with `make dr-pdf` into the
@@ -108,7 +109,7 @@ scripts/      labdata/render helpers, validate_k8s.py, install-tools.sh, infisic
 docs/         OPERATOR-SETUP.md (start here), secrets.md, manual-steps.md, decisions.md, backups.md,
               disaster-recovery.md, JOURNAL.md (server evolution)
 emergency-kit.yaml, secrets.manifest.yaml   names only: what lives outside the lab / in Infisical
-renovate.json  dependency updates (patch/digest automerge after CI, majors need approval)
+renovate.json  dependency updates (3-day release age; patch/digest automerge after CI except security-critical components; majors need approval)
 ```
 
 ## One-time setup on the workstation
@@ -448,7 +449,8 @@ Run `make lint`. It is offline apart from chart and schema downloads, and needs 
 - CI: `.github/workflows/ci.yml` runs `make deps && make lint` on every PR and push to `main`;
   `.github/workflows/security.yml` (gitleaks over the full history + `check_public.sh`,
   actionlint), minimal `permissions` everywhere. Renovate (`renovate.json`) groups updates per
-  area, automerges patch/digest after CI, and holds majors for approval
+  area, waits 3 days after each release, automerges patch/digest after CI (never for cloudflared, Traefik,
+  Vaultwarden, ESO, Tailscale, Flux, CNPG), pins third-party images by digest, and holds majors for approval
 
 ## Open TODOs
 
