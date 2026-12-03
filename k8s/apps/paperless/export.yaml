@@ -103,3 +103,40 @@ spec:
                   memory: 32Mi
                 limits:
                   memory: 128Mi
+---
+# The exporter may exec only into the Paperless app container (audit B-K5): RBAC cannot name the pod
+# (resourceNames needs a fixed name; Deployment pods get new names), so this admission policy narrows the
+# Role's pods/exec to the paperless Deployment's pods (paperless-<replicaset hash>-<5 chars>; not
+# paperless-db-1, tika, valkey or gotenberg) and container "app". It applies to this one ServiceAccount only.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: paperless-exporter-exec-scope
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: paperless
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CONNECT]
+        resources: [pods/exec, pods/attach, pods/portforward]
+  matchConditions:
+    - name: exporter-only
+      expression: request.userInfo.username == 'system:serviceaccount:paperless:paperless-exporter'
+  validations:
+    - expression: >-
+        request.subResource == 'exec' &&
+        request.name.matches('^paperless-[a-z0-9]{6,10}-[a-z0-9]{5}$') &&
+        has(object.container) && object.container == 'app'
+      message: paperless-exporter may only exec into the paperless app container (container app)
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: paperless-exporter-exec-scope
+spec:
+  policyName: paperless-exporter-exec-scope
+  validationActions: [Deny]
