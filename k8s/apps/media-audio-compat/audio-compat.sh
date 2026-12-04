@@ -29,7 +29,7 @@
 # verification (streams, duration +-1 s, size, 5 min decode test of the new track: exit 0, no decode
 # errors, not silent, not >10 dB quieter than its source); skips files modified in the last
 # MIN_AGE_MINUTES, folders holding any *.tmp-ac3.mkv / *.failed-ac3, files with a .orig-audio; needs
-# free space >= 2x the file and >= MIN_FREE_GB; one file at a time, nice 15, ffmpeg -readrate.
+# free space >= 2x the file and >= MIN_FREE_GB; one file at a time, nice 15 (optional ffmpeg -readrate).
 # Flux postBuild substitution is disabled for this ConfigMap (kustomization.yaml): shell dollars are safe.
 set -Eeuo pipefail
 shopt -s nocasematch
@@ -44,7 +44,7 @@ MAX_FILES=${MAX_FILES:-0}               # 0 = no limit
 ONLY_FILE=${ONLY_FILE:-}                # process just this path
 MIN_FREE_GB=${MIN_FREE_GB:-500}
 MIN_AGE_MINUTES=${MIN_AGE_MINUTES:-15}
-READRATE=${READRATE:-20}                # ffmpeg -readrate (x realtime) for the build; 0 = unlimited
+READRATE=${READRATE:-0}                 # ffmpeg -readrate (x realtime) for the build; 0 = unlimited
 STOP_AFTER_HOURS=${STOP_AFTER_HOURS:-0} # do not START a new file after this; 0 = no limit
 DECODE_SECONDS=${DECODE_SECONDS:-300}
 VIDEO_EXT_RE='\.(mkv|mp4|avi|m4v|mov|ts|wmv)$'

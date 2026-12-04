@@ -5,7 +5,8 @@
 #   MAX_FILES         stop after this many converted files ("0" = no limit)
 #   MIN_FREE_GB       never start a file unless the NAS volume has this much free (and 2x the file)
 #   MIN_AGE_MINUTES   skip files modified more recently (an import may still be running)
-#   READRATE          ffmpeg -readrate: read at most this many times real time ("0" = unlimited)
+#   READRATE          ffmpeg -readrate: read at most this many times real time ("0" = unlimited). Off: with
+#                     jellyfin-ffmpeg 8.1 and these mkvs, -readrate 20 ran at ~1x (DTS film = 1.5 h)
 #   STOP_AFTER_HOURS  do not START a new file after this many hours ("0" = no limit); the next run resumes
 # Folders never to touch: optional ConfigMap media-audio-compat-exclude, key EXCLUDE_DIRS (one absolute
 # path per line), created by hand and NOT in git (library titles are private).
@@ -20,7 +21,7 @@ data:
   MAX_FILES: "0"
   MIN_FREE_GB: "500"
   MIN_AGE_MINUTES: "15"
-  READRATE: "20"
+  READRATE: "0"
   STOP_AFTER_HOURS: "0"
 ---
 # The converter itself (audio-compat.sh): one file at a time, smallest first; builds

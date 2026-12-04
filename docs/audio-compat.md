@@ -37,7 +37,8 @@ For a NEEDS-AC3 file, **one file at a time, smallest first**:
    already exists. **Stop** if the NAS volume has less than 2× the file size or less than 500 GB free
    (`MIN_FREE_GB`).
 2. **Build** `<stem>.tmp-ac3.mkv` beside the original (`nice -n 15`, `ffmpeg -n` = never overwrite,
-   `-readrate 20` = at most 20× real time, so the NAS keeps headroom for streaming). All video,
+   one file at a time, so the NAS keeps headroom for streaming; `READRATE` can cap the read speed,
+   but it is off: in jellyfin-ffmpeg 8.1 `-readrate 20` ran these films at about 1× real time). All video,
    audio and subtitle streams are copied untouched, in their order. Then one AC3 track, then the
    attachments (fonts). The AC3 is made from the best audio stream: most channels, lossless
    preferred, commentary tracks never. ≤ 5.1 keeps its layout, 7.1/6.1 is downmixed to 5.1.
