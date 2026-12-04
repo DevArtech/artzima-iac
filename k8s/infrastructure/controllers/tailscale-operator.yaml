@@ -35,7 +35,4 @@ spec:
     # grant) AND map the grant to a named group, never system:masters.
     apiServerProxyConfig:
       mode: "false"
-    # TEMPORARY (2026-12-04): operator first, proxies after. Removed in the next commit.
-    proxyConfig:
-      image:
-        tag: v1.104.7
+    # Proxy image: none set, so the chart's appVersion (tailscale/tailscale:v<chart version>) is used.
