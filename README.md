@@ -401,7 +401,8 @@ itself always runs untagged; install on a native/untagged port.
 | csi-driver-nfs chart | 4.13.6 |
 | cloudnative-pg chart | 0.29.2 (operator 1.30.2) |
 | kube-prometheus-stack chart | 93.9.0 |
-| tailscale-operator chart | 1.104.7 |
+| tailscale-operator chart | 1.106.4 (2026-12-04; operator `tailscale/k8s-operator:v1.106.4`, proxies `tailscale/tailscale:v1.106.4` via the chart appVersion; post-quantum WireGuard handshake, see [decisions](docs/decisions.md#tailscale-1106-for-the-post-quantum-handshake-2026-12-04)) |
+| Tailscale on the ts-router LXCs | 1.106.4 (2026-12-04; not pinned: the official apt repo, `stable/debian`; the role installs `state: present` and never downgrades) |
 | bjw-s app-template | 5.3.0 |
 | GitHub Actions | checkout v7.0.1, setup-buildx v4.4.1, login v4.8.0, metadata v6.2.0, build-push v7.4.0 |
 | Linters / guards | hadolint 2.15.1, actionlint 1.7.12, shellcheck 0.11.0, gitleaks 8.30.1 |

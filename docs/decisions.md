@@ -1144,3 +1144,24 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
 - **Not changed:** Service, VIP, ports, NetworkPolicy, resources, the Firewalla door, the ASUS, Cloudflare. The old
   NAS folder `k8s/adguard/adguard` stays as a backup.
 - **Undo:** [adguard](adguard.md#storage-no-nas-since-2026-12-02): one `git revert`, which re-attaches the same NAS folder.
+
+## Tailscale 1.106 for the post-quantum handshake (2026-12-04)
+
+- **Decision (operator, 15:42):** every Tailscale node we run moves to the newest stable release, 1.106.4.
+  Tailscale 1.106.3 (stable, 2026-12-02) adds ML-KEM-768 (Noise IKhfs) to WireGuard handshakes, against
+  "store now, decrypt later". 1.106.4 (2026-12-03) shows it. Both ends of a tunnel need 1.106 or later. Older
+  peers fall back to the classic handshake, and no setting is needed.
+- **Done:** the lab operator and all 13 proxies (chart 1.106.4: operator first with the proxy image held at
+  v1.104.7 for one commit, then the proxies), ts-router-1 and ts-router-2 (`apt-get install --only-upgrade
+  tailscale` inside the LXC; the package restarts `tailscaled`), and the admin Windows workstation
+  (`tailscale update --yes`; MSI install). The DGX Spark needs the operator's sudo.
+- **Chart note:** 1.106 drops the shared `proxies` Role. The operator now creates one ServiceAccount and Role per
+  proxy, so every proxy restarted once on the operator bump. An operator older than 1.106 cannot update
+  ProxyGroup StatefulSets that 1.106 created. We have no ProxyGroups.
+- **How to see it:** `tailscale status --verbose` prints `hybrid-pq` on the peer's line. `tailscale status --json`
+  shows `"Protocol": "wg-v1-ts-pqh-v1"` (the classic handshake shows `"wg-v1"`). The field is filled only after a
+  WireGuard handshake. A plain `tailscale ping` (disco) is not enough; `tailscale ping --tsmp <peer>` or real
+  traffic is. Observed on 2026-12-04: router ↔ proxy, proxy ↔ workstation, and workstation ↔ phone.
+- **Undo:** `git revert` of the two chart commits (lab). Routers: `dpkg -i
+  /root/ts-rollback/tailscale_1.104.7_amd64.deb` in the LXC. Workstation: the signed 1.104.7 MSI kept in its
+  Downloads folder (`tailscale-rollback`).
