@@ -253,7 +253,7 @@ lint-python: ## Byte-compile the Python helpers + render check
 	$(PY) scripts/firewalla.py --lint
 	$(PY) scripts/check_tool_pins.py # scripts/dr-tools.sh pins == scripts/install-tools.sh
 	$(PY) -c 'import json; json.load(open("renovate.json"))' # Renovate config parses
-	bash -n install/prepare-iso.sh install/first-boot.sh scripts/*.sh
+	bash -n install/prepare-iso.sh install/first-boot.sh scripts/*.sh k8s/apps/media-audio-compat/audio-compat.sh
 	@for f in scripts/*.sh install/*.sh; do test -x $$f || { echo "not executable: $$f (chmod +x)"; exit 1; }; done
 	$(PY) -m py_compile k8s/apps/media/wiring/wire.py k8s/apps/media/wiring/seed.py \
 	  k8s/apps/media/sabnzbd/clamav-scan.py \
@@ -281,6 +281,7 @@ lint-flux: ## flux build --dry-run every Flux Kustomization (offline)
 lint-images: ## actionlint (.github/workflows), shellcheck (scripts)
 	actionlint
 	shellcheck -S warning scripts/*.sh install/*.sh
+	shellcheck -S warning k8s/apps/media-audio-compat/audio-compat.sh # bash in a ConfigMap (docs/audio-compat.md)
 	@echo "workflows/scripts lint ok"
 
 .PHONY: runtime-config

@@ -6,6 +6,7 @@ resources:
   - ../external
   - ../wizarr
   - ../media
+  - ../media-audio-compat # AC3 tracks for Roku-unplayable audio; CronJob suspended (docs/audio-compat.md)
   - ../recs # recommendations (namespace media, cluster-internal only)
   - ../vaultwarden
   - ../paperless

@@ -1,0 +1,22 @@
+---
+# media-audio-compat: adds a Dolby Digital (AC3) track to videos whose only audio the Roku can't play
+# (DTS, TrueHD...). One CronJob, created SUSPENDED: nothing runs until you start it by hand.
+# docs/audio-compat.md. Remove: drop this folder and its line in ../artzima/kustomization.yaml (the
+# ledger in data/audio-compat/ and any .orig-audio backups stay on the NAS until you delete them).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: media
+resources:
+  - cronjob.yaml
+generatorOptions:
+  labels:
+    app.kubernetes.io/name: media-audio-compat
+configMapGenerator:
+  # Name gets a content hash: the CronJob always runs the script of its own commit.
+  - name: media-audio-compat-script
+    files:
+      - audio-compat.sh
+    options:
+      annotations:
+        # bash ${vars}, not Flux substitutions
+        kustomize.toolkit.fluxcd.io/substitute: disabled
