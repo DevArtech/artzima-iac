@@ -44,6 +44,7 @@ spec:
     parameters:
       shared_buffers: 64MB
       max_connections: "50"
+      ssl_groups: "X25519MLKEM768:X25519:prime256v1" # post-quantum hybrid key exchange first (PG 18 + OpenSSL 3.5), classic fallback
   # Off-site: continuous WAL archiving + base backups to Backblaze B2 through the
   # Barman Cloud plugin (ObjectStore `b2` below) = point-in-time recovery.
   plugins:
