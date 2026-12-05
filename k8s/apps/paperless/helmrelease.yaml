@@ -190,7 +190,7 @@ spec:
           app:
             image:
               repository: docker.io/apache/tika
-              tag: 3.3.1.0
+              tag: 3.4.0.0@sha256:9f3e5bb9da4229a971a4839416b3204499f20668ee834fa741a6a7504bbea7bf
             probes:
               liveness: &tcp9998
                 enabled: true
@@ -224,7 +224,7 @@ spec:
           app:
             image:
               repository: docker.io/gotenberg/gotenberg
-              tag: 8.38.1
+              tag: 8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
             # As upstream's compose: e-mail (.eml) rendering through Chromium,
             # without JavaScript and only for local files.
             command:
