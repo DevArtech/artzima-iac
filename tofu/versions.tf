@@ -5,7 +5,7 @@ terraform {
     # bpg/proxmox is 0.x and ships breaking changes in minor releases: pin exactly.
     proxmox = {
       source  = "bpg/proxmox"
-      version = "= 0.123.1"
+      version = "0.125.0"
     }
     talos = {
       source  = "siderolabs/talos"
@@ -19,7 +19,7 @@ terraform {
     # where the consumer allows it, so they stay out of state.
     infisical = {
       source  = "infisical/infisical"
-      version = "= 0.20.18"
+      version = "0.20.26"
     }
   }
 
