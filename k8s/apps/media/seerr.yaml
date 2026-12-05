@@ -75,7 +75,7 @@ spec:
           seed-config:
             image:
               repository: docker.io/library/python
-              tag: 3.14.10-alpine3.24
+              tag: 3.15.2-alpine3.24
             command: ["python3", "-I", "/scripts/seed.py", "seerr"]
             env:
               SEERR_API_KEY: &apiKey
