@@ -163,6 +163,7 @@ spec:
     parameters:
       shared_buffers: 128MB
       max_connections: "200" # four apps, each with its own connection pool
+      ssl_groups: "X25519MLKEM768:X25519:prime256v1" # post-quantum hybrid key exchange first (PG 18 + OpenSSL 3.5), classic fallback
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
