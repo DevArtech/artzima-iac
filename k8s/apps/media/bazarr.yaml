@@ -48,7 +48,7 @@ spec:
           seed-config:
             image: &seedImage
               repository: docker.io/library/python
-              tag: 3.14.10-alpine3.24
+              tag: 3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
             command: ["python3", "-I", "/scripts/seed.py", "bazarr"]
             env:
               BAZARR_API_KEY:
