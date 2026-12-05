@@ -15,9 +15,23 @@ Flux apply it (or apply it the way described in [Flux note](#flux-note-2026-12-0
 | F26 | B-K6, B-K8 | PodSecurity **warn + audit** labels (restricted; baseline where enforce is privileged; nothing newly enforced); `default` ServiceAccounts without a token in 11 app namespaces | `073abda` | `kubectl get ns --show-labels`; `kubectl -n media get sa default -o yaml` → `automountServiceAccountToken: false` |
 | F26 | B-K5 | Admission policy `paperless-exporter-exec-scope`: the exporter may exec only into the Paperless **app** container (not Postgres, Tika, Valkey, Gotenberg). RBAC `resourceNames` cannot name Deployment pods | `19c98dd` | `kubectl -n paperless exec --as=system:serviceaccount:paperless:paperless-exporter paperless-db-1 -c postgres -- true` → denied |
 | F26 | B-K8 | Restricted securityContext (non-root, read-only root, drop ALL, RuntimeDefault) for **wizarr** (uid 1000; no `fsGroup`, it would chgrp the NAS files), **pve-exporter** (uid 101), **restic-maintenance**, the CNPG **retention** and **restore-test** CronJobs. `restic-restore-test` stays root (restores owners/xattrs) | `03ed266` | pods Ready; first runs under it: retention/maintenance Sun 2026-12-06 09:00/09:30 UTC, restore tests 2027-01-02 |
+| F29 | PQ-21 | **Post-quantum TLS to Postgres**: all 5 CNPG clusters set `ssl_groups: X25519MLKEM768:X25519:prime256v1` (PG 18.7 + OpenSSL 3.5.9 in `postgresql:18.7-standard-trixie`; CNPG 1.30.2 accepts the parameter, it is a reload, no restart). Hybrid ML-KEM first, classic X25519 / P-256 still accepted | `f7b32dd` downtify-db, `04071c3` seerr-db, `4ff60f4` arr-db, `88e5186` paperless-db, `d459add` vaultwarden-db | below |
 | F39 | §3.10 | node-exporter listens on 127.0.0.1; **kube-rbac-proxy** serves :9100 (TLS + token review) | `7284c01` | Prometheus `node-exporter` targets up (https); `curl http://<node>:9100/metrics` → 400, https without token → 401 |
 | F8a | B-K2 | Tailscale operator **API server proxy off** (`mode: "false"`): it could impersonate `system:masters`; nothing used it | `b9052b6` | `kubectl auth can-i impersonate groups/system:masters --as=system:serviceaccount:tailscale:operator` → `no`; tailnet app names answer |
 | F24 | B-K3 | **Default-deny NetworkPolicies**: wizarr, backup, monitoring, paperless, vaultwarden (one commit each, then two monitoring fixes) | `a69e261`, `24ce2a1`, `47c3f16` + `3a9e100` + `6478ea5`, `d73e476`, `7b69991` | below |
+
+## Post-quantum Postgres TLS (F29)
+
+Why: PG 18 defaults `ssl_groups` to `X25519:prime256v1` (classical), so DB traffic between pods could be recorded now and decrypted later. OpenSSL 3.5 has ML-KEM; the parameter only has to list it.
+
+- Needs PostgreSQL 18+ (`ssl_groups`; older majors only have the single-curve `ssl_ecdh_curve`) and OpenSSL 3.5+. Images `ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie` have both. A major or distro bump (Renovate) keeps this as long as the image stays PG 18+ on OpenSSL 3.5+.
+- Proven first on a throwaway cluster (`pq-test`, deleted): `openssl s_client -starttls postgres -connect <svc>:5432` prints `Negotiated TLS1.3 group: X25519MLKEM768`; a client limited to `-groups X25519` or `-groups prime256v1` still connects (`Peer Temp Key: X25519` / `prime256v1`).
+- Applied one cluster at a time, least critical first. Each is a config reload: no restart, no failover. Connections opened before the change stay classical until the app reconnects (pods restart or pools recycle); new ones are hybrid.
+- Only the key exchange is post-quantum. The server certificate is still classical (CNPG self-signed CA, RSA/ECDSA), which is fine for harvest-now-decrypt-later; it is not authentication against a quantum attacker.
+
+Check: `kubectl -n <ns> exec <cluster>-1 -c postgres -- sh -c 'psql -U postgres -Atc "show ssl_groups"; echo | openssl s_client -starttls postgres -connect <cluster>-rw.<ns>.svc:5432 2>&1 | grep Negotiated'` -> `Negotiated TLS1.3 group: X25519MLKEM768`. (`pg_stat_ssl` does not show the group.)
+
+Revert: `git revert <commit>` for the cluster (or delete the `ssl_groups` line), push; Flux reloads Postgres to the default.
 
 ## NetworkPolicies (F24)
 
