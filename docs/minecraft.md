@@ -6,6 +6,21 @@ The server list should show **Artzima Minecraft**. The Deployment runs one upstr
 26.3 build 273 server on the digest-pinned itzg Java 25 image. The manifest accepts the Minecraft
 EULA. Paper's built-in spark is available for profiling. There are no added plugins or metrics sidecars.
 
+## Future public route
+
+The `minecraft` Service is a ClusterIP with a named TCP game port on 25565. Once the operator
+approves a public route, point that route's raw TCP listener at `minecraft.minecraft.svc:25565`.
+The listener can use a different external port without changing the Java listener or the
+tailnet address. The existing HTTP publishing configuration in `apps.yaml` does not provide a
+Minecraft Java TCP route.
+
+For an in-cluster TCP proxy, add a NetworkPolicy ingress rule for its namespace and pod labels
+on the game port. For direct Service exposure, use a separate game-only Service with the type
+required by the approved route, and scope ingress to the source addresses the pod actually sees.
+Keep the Tailscale Service, online authentication, whitelist enforcement and cluster-internal
+RCON. Verify the new path with a Minecraft status ping and an authenticated, whitelisted
+client from outside the tailnet.
+
 ## Admission and settings
 
 Online authentication and whitelist enforcement start enabled, with an empty player list.
