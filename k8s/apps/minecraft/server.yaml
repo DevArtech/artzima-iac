@@ -1,0 +1,117 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minecraft-data
+  namespace: minecraft
+spec:
+  storageClassName: nfs-artnas
+  accessModes: [ReadWriteMany]
+  resources:
+    requests: { storage: 20Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minecraft
+  namespace: minecraft
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: minecraft }
+  template:
+    metadata:
+      labels: { app: minecraft }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: paper-config
+          image: &image docker.io/itzg/minecraft-server:2026.11.1-java25@sha256:0634ff76eee896c7e9760a35117d24fad394857d10bc8c1d9bc7f7ff7deef3c2
+          command: [sh, -ec]
+          args:
+            - mkdir -p /data/config && cp /settings/paper-world-defaults.yml /data/config/
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: settings, mountPath: /settings, readOnly: true }
+      containers:
+        - name: minecraft
+          image: *image
+          envFrom:
+            - configMapRef: { name: minecraft-settings }
+          env:
+            - name: RCON_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: minecraft-rcon, key: RCON_PASSWORD }
+            - { name: HOME, value: /tmp }
+            - { name: UMASK, value: "0077" }
+          ports:
+            - { name: minecraft, containerPort: 25565, protocol: TCP }
+            - { name: rcon, containerPort: 25575, protocol: TCP }
+          startupProbe:
+            exec: { command: [mc-health] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec: { command: [mc-health] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: minecraft }
+            periodSeconds: 20
+            failureThreshold: 6
+          securityContext: *restricted
+          resources:
+            requests: { cpu: "2", memory: 6Gi }
+            limits: { cpu: "3", memory: 7Gi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: minecraft-data }
+        - name: settings
+          configMap:
+            name: minecraft-paper-config
+            items:
+              - { key: paper-world-defaults.yml, path: paper-world-defaults.yml }
+        - name: tmp
+          emptyDir: { sizeLimit: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minecraft
+  namespace: minecraft
+  annotations:
+    tailscale.com/expose: "true"
+    tailscale.com/hostname: minecraft
+spec:
+  selector: { app: minecraft }
+  ports:
+    - { name: minecraft, port: 25565, targetPort: minecraft, protocol: TCP }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minecraft-rcon
+  namespace: minecraft
+spec:
+  selector: { app: minecraft }
+  ports:
+    - { name: rcon, port: 25575, targetPort: rcon, protocol: TCP }

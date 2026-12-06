@@ -1165,3 +1165,11 @@ rules). Left on purpose: the NAS folder `k8s/adguard` (PVC was `Retain`) and the
 - **Undo:** `git revert` of the two chart commits (lab). Routers: `dpkg -i
   /root/ts-rollback/tailscale_1.104.7_amd64.deb` in the LXC. Workstation: the signed 1.104.7 MSI kept in its
   Downloads folder (`tailscale-rollback`).
+
+## Minecraft Java on Paper (2026-12-06)
+
+Run the upstream Paper stable build on the digest-pinned itzg Java 25 image. One JVM with
+a 5 GiB G1 heap fits the shared Talos nodes and preserves the usual Paper plugin ecosystem.
+Keep admission on the tailnet with online-mode authentication and an initially empty whitelist.
+Use the retained NFS class available in the lab and make a coordinated RCON backup before
+uploading each new archive to B2. [Minecraft operations and recovery](minecraft.md).

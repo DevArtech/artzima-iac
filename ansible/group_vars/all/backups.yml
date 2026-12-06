@@ -69,6 +69,8 @@ backup_volsync_paused: false
 # hour = start hour in UTC (VolSync cron); entries in the same hour are staggered by 7 minutes.
 # uid/gid = who the mover runs as (must be able to read the files).
 backup_volumes:
+  # The Minecraft CronJob writes a consistent archive to B2 using this repository.
+  - { namespace: minecraft, pvc: minecraft-data, uid: 1000, gid: 1000, application_backup: true }
   - { namespace: vaultwarden, pvc: vaultwarden-data, uid: 1000, gid: 1000, hour: 1 }
   - { namespace: paperless, pvc: paperless-media, uid: 1000, gid: 1000, hour: 1 }
   - { namespace: paperless, pvc: paperless-data, uid: 1000, gid: 1000, hour: 1 }
