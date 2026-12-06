@@ -48,6 +48,26 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: settings, mountPath: /settings, readOnly: true }
+        - name: chunky-plugin
+          image: *image
+          command: [sh, -ec]
+          args:
+            - |
+              # Chunky-Paper 1.5.66 from Modrinth (supports Minecraft 26.3). Skip the download when the pinned jar is already present.
+              want=c67b14569b8624d8d4ca550f0a064703e144d388073b4c34a913c3bd34ea39351bef504542101d7f85b499b4de95c24d027a62ee64aad3f9a7051ae4bec80c52
+              jar=/data/plugins/Chunky-Paper-1.5.66.jar
+              mkdir -p /data/plugins
+              if ! echo "$want  $jar" | sha512sum -c - >/dev/null 2>&1; then
+                curl -fsSL --max-time 120 -o "$jar.tmp" https://cdn.modrinth.com/data/fALzjamp/versions/RBuKjN4k/Chunky-Paper-1.5.66.jar
+                echo "$want  $jar.tmp" | sha512sum -c -
+                mv "$jar.tmp" "$jar"
+              fi
+          securityContext: *restricted
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
       containers:
         - name: minecraft
           image: *image
@@ -77,8 +97,8 @@ spec:
             failureThreshold: 6
           securityContext: *restricted
           resources:
-            requests: { cpu: "2", memory: 6Gi }
-            limits: { cpu: "3", memory: 7Gi }
+            requests: { cpu: 2500m, memory: 6Gi }
+            limits: { cpu: 3500m, memory: 7Gi }
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: tmp, mountPath: /tmp }

@@ -46,12 +46,13 @@ Paper's defaults to preserve ordinary survival farms and mob behavior.
 | Setting | Choice and reason |
 | --- | --- |
 | Heap | Fixed 5 GiB with Aikar's G1 flags. Disable AlwaysPreTouch so startup leaves more physical memory available to other workloads. |
-| CPU and memory | Request 2 CPUs and 6 GiB, cap at 3 CPUs and 7 GiB. The extra 2 GiB beyond the heap allows for JVM native memory, threads and file cache. |
-| View and simulation | 8 and 5 chunks. Clients can see farther than the server actively ticks. |
+| CPU and memory | Request 2.5 CPUs and 6 GiB, cap at 3.5 CPUs and 7 GiB (the node allocates 3950m and about 1.1 CPUs of other requests share it). The extra 2 GiB beyond the heap allows for JVM native memory, threads and file cache. |
+| View and simulation | 12 and 5 chunks. Clients can see farther than the server actively ticks. |
 | Entity activation, spawn caps and mob spawn range | Keep the current Paper/Spigot defaults, with Paper's per-player mob spawning explicitly enabled. Keep Paper's chunk management defaults. |
 | Explosions | Cache entity lookups with `optimize-explosions: true`. |
 | Network compression | 256 bytes, Minecraft's standard threshold. |
 | Storage | 20 GiB retained `nfs-artnas` claim for the server directory. Both available storage classes use NFS, and the other is reserved for scratch. NAS latency can stall chunk loading or saves. |
+| Chunky | An init container installs the pinned Chunky-Paper 1.5.66 jar (sha512 checked) from cdn.modrinth.com into `/data/plugins`, skipping the download when the jar is already there. Pre-generate with `rcon-cli "chunky center X Z"`, `chunky radius 2000`, `chunky start`. A 2000 block radius around spawn was pre-generated on 2026-12-06. Generated chunks stay if this is reverted. |
 | Egress | CoreDNS and TCP 443 to the current IPv4 endpoints in the policy. Kubernetes NetworkPolicy matches IPs. CDN addresses can be shared with other domains or rotate, so refresh the entries if Paper downloads or Mojang logins stop working. |
 
 The schedulable Talos nodes each provide about 4 CPUs and 11 GiB allocatable memory. Scheduling

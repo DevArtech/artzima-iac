@@ -33,6 +33,10 @@ spec:
         - ipBlock: { cidr: 150.171.109.154/32 } # libraries.minecraft.net
         - ipBlock: { cidr: 104.18.18.103/32 } # fill.papermc.io, fill-data.papermc.io
         - ipBlock: { cidr: 104.18.19.103/32 }
+        - ipBlock: { cidr: 151.101.1.242/32 } # cdn.modrinth.com (Chunky plugin jar, Fastly)
+        - ipBlock: { cidr: 151.101.65.242/32 }
+        - ipBlock: { cidr: 151.101.129.242/32 }
+        - ipBlock: { cidr: 151.101.193.242/32 }
       ports: [{ port: 443, protocol: TCP }]
 ---
 apiVersion: networking.k8s.io/v1
