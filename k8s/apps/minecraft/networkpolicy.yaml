@@ -26,11 +26,7 @@ spec:
     # Current IPv4 answers for Mojang session, APIs, metadata, data and libraries,
     # and Paper's Fill API and download CDN. TLS still verifies the requested name.
     - to:
-        - ipBlock: { cidr: 150.171.109.145/32 } # api.mojang.com
-        - ipBlock: { cidr: 150.171.109.146/32 } # api.minecraftservices.com, piston-data.mojang.com
-        - ipBlock: { cidr: 150.171.109.152/32 } # piston-meta and launchermeta
-        - ipBlock: { cidr: 150.171.109.153/32 } # sessionserver.mojang.com
-        - ipBlock: { cidr: 150.171.109.154/32 } # libraries.minecraft.net
+        - ipBlock: { cidr: 150.171.109.0/24 } # Mojang session, API, metadata, libraries (Microsoft front door; single addresses rotate)
         - ipBlock: { cidr: 104.18.18.103/32 } # fill.papermc.io, fill-data.papermc.io
         - ipBlock: { cidr: 104.18.19.103/32 }
         - ipBlock: { cidr: 151.101.1.242/32 } # cdn.modrinth.com (Chunky plugin jar, Fastly)
