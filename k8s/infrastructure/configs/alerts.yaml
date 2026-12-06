@@ -20,7 +20,7 @@ spec:
           annotations:
             summary: "No off-site backup of {{ $labels.exported_namespace }}/{{ $labels.name }} for 26 h"
         - alert: BackupJobFailed
-          expr: kube_job_status_failed{job_name=~"volsync-src-.*|minecraft-backup-.*|restic-maintenance-.*|.*-retention-.*"} > 0
+          expr: kube_job_status_failed{job_name=~"volsync-src-.*|restic-maintenance-.*|.*-retention-.*"} > 0
           labels: { severity: warning }
           annotations:
             summary: "Backup/retention job {{ $labels.namespace }}/{{ $labels.job_name }} failed"

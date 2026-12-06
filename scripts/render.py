@@ -390,8 +390,6 @@ def render_volsync() -> str:
     b = labdata.load()["backups"]
     docs, minute = [], {}
     for v in backup_volumes():
-        if v.get("application_backup"):
-            continue
         m = minute.get(v["hour"], 0)
         minute[v["hour"]] = m + 7  # stagger sources that start in the same hour
         docs.append({
@@ -579,18 +577,16 @@ def render_maintenance() -> str:
     # old snapshot/base backup ages out while the restores are still being verified.
     paused = bool(b.get("backup_volsync_paused", False))
     repos = " ".join(f"{v['namespace']}/{v['pvc']}" for v in backup_volumes())
-    volsync_repos = " ".join(
-        f"{v['namespace']}/{v['pvc']}" for v in backup_volumes() if not v.get("application_backup")
-    )
     base = "s3:https://${b2_s3_endpoint}/${b2_bucket_restic}"
-    restic_env = [{"name": "BASE", "value": base}, {"name": "RESTIC_CACHE_DIR", "value": "/cache"}]
+    restic_env = [{"name": "REPOS", "value": repos}, {"name": "BASE", "value": base},
+                  {"name": "RESTIC_CACHE_DIR", "value": "/cache"}]
     restic_from = [{"secretRef": {"name": "restic-maint"}}]
     cache = {"name": "cache", "emptyDir": {"sizeLimit": "5Gi"}}
     docs = [
         # Retention for every VolSync repository, with the MAINTENANCE key (never the movers').
         cronjob("restic-maintenance", "backup", b["backup_restic_maint_cron"], {
             "name": "restic", "image": RESTIC_IMAGE, "command": ["/bin/sh", "-c", RESTIC_MAINT_SH],
-            "env": [{"name": "REPOS", "value": volsync_repos}] + restic_env + [
+            "env": restic_env + [
                 {"name": "KEEP_DAILY", "value": str(b["backup_restic_keep_daily"])},
                 {"name": "KEEP_WEEKLY", "value": str(b["backup_restic_keep_weekly"])},
                 {"name": "KEEP_MONTHLY", "value": str(b["backup_restic_keep_monthly"])}],
@@ -599,8 +595,7 @@ def render_maintenance() -> str:
         # Monthly self-check: restore one repository (rotating) and verify it.
         cronjob("restic-restore-test", "backup", b["self_check_restic_cron"], {
             "name": "restic", "image": RESTIC_IMAGE, "command": ["/bin/sh", "-c", RESTIC_TEST_SH],
-            "env": [{"name": "REPOS", "value": repos}] + restic_env
-            + [{"name": "MAX_GIB", "value": str(b["self_check_restic_max_gib"])}],
+            "env": restic_env + [{"name": "MAX_GIB", "value": str(b["self_check_restic_max_gib"])}],
             "envFrom": restic_from,
             "volumeMounts": [{"name": "cache", "mountPath": "/cache"}, {"name": "scratch", "mountPath": "/scratch"}],
         }, labels=SELF_CHECK, volumes=[cache, {"name": "scratch", "emptyDir": {

@@ -12,7 +12,6 @@ resources:
   - ../paperless
   - ../gameroom # The Gameroom: public board games, own accounts (docs/gameroom.md)
   - ../budgeteer # Budgeteer: household budget, TAILNET ONLY (docs/budgeteer.md)
-  - ../minecraft # Tailnet-only Java server (docs/minecraft.md)
   - ../backups
   - ../monitoring # Grafana: admin login sync + dashboards as code
   - ../nas-alert-relay # LAN-only relay: Backrest on the NAS -> hq-egress -> HQ

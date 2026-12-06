@@ -452,9 +452,6 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
   3. Undo: the same page, *Connect to DNS Server automatically* = **Yes**, Apply.
 - [ ] **Next morning:** `make verify` → all `PASS`.
 
-- [ ] **Minecraft Java:** join the tailnet, then add your Java username to the empty whitelist
-  before connecting to `minecraft:25565`. See [Minecraft operations](minecraft.md).
-
 Self-checks run by themselves from now on: the 1st of each month a restic repository is restored
 and verified, the 2nd each Postgres database is recovered from B2 into a scratch cluster and
 queried. A `FAIL` alerts; the quarterly manual test is still worth doing ([backups](backups.md#quarterly-restore-test-checklist)).

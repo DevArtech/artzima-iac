@@ -1,6 +1,0 @@
----
-environment:
-  optimize-explosions: true
-entities:
-  spawning:
-    per-player-mob-spawns: true

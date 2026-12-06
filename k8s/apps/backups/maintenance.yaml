@@ -137,8 +137,8 @@ spec:
                   echo "RESULT: PASS $repo ($files files restored and verified)"
               env:
                 - name: REPOS
-                  value: minecraft/minecraft-data vaultwarden/vaultwarden-data paperless/paperless-media
-                    paperless/paperless-data paperless/paperless-export monitoring/kube-prometheus-stack-grafana
+                  value: vaultwarden/vaultwarden-data paperless/paperless-media paperless/paperless-data
+                    paperless/paperless-export monitoring/kube-prometheus-stack-grafana
                     media/sonarr media/radarr media/lidarr media/prowlarr media/bazarr
                     media/qbittorrent media/seerr media/sabnzbd gameroom/gameroom
                     budgeteer/budgeteer
