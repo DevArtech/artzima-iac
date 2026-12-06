@@ -271,7 +271,12 @@ Vaultwarden's encrypted `pg_dump` (§12.4 B).
 
 ## App volumes and NAS folders (VolSync + restic)
 
-- **What runs:** one `ReplicationSource` per entry of `backup_volumes` in `backups.yml`, generated
+Minecraft uses a separate [RCON-coordinated CronJob](minecraft.md#updates-and-recovery)
+to write verified world archives to the same restic bucket. The backup inventory supplies its
+repository credentials and includes it in restore tests. The job and shared retention schedule
+leave its snapshots in place.
+
+- **What runs:** one `ReplicationSource` per volume without an application-managed backup in `backup_volumes` in `backups.yml`, generated
   by `make render`.
   - **Repository:** one restic repository each, at
     `s3:https://<endpoint>/<restic bucket>/<namespace>/<pvc>`.
