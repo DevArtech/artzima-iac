@@ -16,7 +16,8 @@ metadata:
   name: minecraft
   namespace: minecraft
 spec:
-  replicas: 0
+  # replicas is left out on purpose: Headquarters' Minecraft canvas (or kubectl scale) starts and stops the server,
+  # and Flux must not put the number back. Start/stop: docs/minecraft.md
   strategy: { type: Recreate }
   selector:
     matchLabels: { app: minecraft }
