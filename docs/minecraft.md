@@ -111,3 +111,5 @@ Upstream references: [Paper world settings](https://docs.papermc.io/paper/refere
 [Aikar's flags](https://docs.papermc.io/paper/aikars-flags/),
 [Paper downloads](https://papermc.io/downloads/paper/) and
 [itzg backup](https://github.com/itzg/docker-mc-backup).
+
+**Stop and start.** To stop the server without losing anything, set `replicas: 0` for the Deployment in `k8s/apps/minecraft/server.yaml` and push (Flux would otherwise restart it). The world volume and backups stay. To start again, set `replicas: 1` (or revert that commit) and push. The server is stopped as of 2026-12-06 after the pre-generation of a 2000 block radius.

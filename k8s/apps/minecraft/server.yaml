@@ -16,7 +16,7 @@ metadata:
   name: minecraft
   namespace: minecraft
 spec:
-  replicas: 1
+  replicas: 0
   strategy: { type: Recreate }
   selector:
     matchLabels: { app: minecraft }
