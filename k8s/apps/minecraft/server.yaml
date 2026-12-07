@@ -38,7 +38,12 @@ spec:
           image: &image docker.io/itzg/minecraft-server:2026.11.1-java25@sha256:0634ff76eee896c7e9760a35117d24fad394857d10bc8c1d9bc7f7ff7deef3c2
           command: [sh, -ec]
           args:
-            - mkdir -p /data/config && cp /settings/paper-world-defaults.yml /data/config/
+            - |
+              mkdir -p /data/config && cp /settings/paper-world-defaults.yml /data/config/
+              # Terrain generation: the default is ONE worker thread, which starves several exploring players
+              # (measured: 4 flyers got 53% late chunks; 2 workers fixes it). Paper writes paper-global.yml on first start.
+              f=/data/config/paper-global.yml
+              if [ -f "$f" ]; then sed -i 's/^\(  worker-threads:\).*/\1 2/' "$f"; else printf '_version: 29\nchunk-system:\n  worker-threads: 2\n' > "$f"; fi
           securityContext: &restricted
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
