@@ -26,7 +26,9 @@ Per file, smallest first, one at a time:
 
 1. **Consider** it only if it is `.mkv`, `.mp4` or `.m4v` and was **modified after `NEWER_THAN`** (an
    absolute date-time in the control ConfigMap, now `2026-12-08T17:00-08:00`): the existing library stays
-   untouched until you move that date back. Folders `sample(s)`, `extra(s)`, `trailer(s)` and
+   untouched until you move that date back. A file's "added" time is the **oldest** of its own modification time and
+   its `.orig-audio` / `.orig-video` backups (a swap gives the new file a fresh time, the backup keeps the
+   old one), so an old film converted by media-audio-compat is still old. Folders `sample(s)`, `extra(s)`, `trailer(s)` and
    `media-keyframe-compat-exclude` folders are never looked at. Files modified in the last 15 min are
    skipped (`SKIP-RECENT`). Other containers (avi, ts…) are never touched.
 2. **Detect, without reading the whole file.** `ffprobe` lists the video packet flags in **5 windows of
@@ -34,7 +36,8 @@ Per file, smallest first, one at a time:
    is the file's *max gap*. One log line per file: `GAP 7.800s NEEDS-KF …` or `GAP 2.000s ok …`.
    **Above 2.5 s = needs the fix.** Regular files (~2.0 s) are skipped quietly. Video that is not h264 is
    logged `SKIP-NOT-H264` and left alone; so are several real video streams, data streams and files
-   whose container does not match the extension (all logged).
+   whose container does not match the extension (all logged). An mp4 chapter track is not copied as a stream:
+   the chapters are rebuilt from the original (and counted in the verify).
 3. **Skip, loudly,** a folder holding any `*.tmp-kf.*`, `*.failed-kf*`, `*.tmp-ac3.mkv` or
    `*.failed-ac3*` (this tool's or media-audio-compat's work in progress or failure), and any file
    that already has a `<file>.orig-video`.
@@ -67,9 +70,14 @@ CPU x264 `veryfast` ran about 1.2× real time on 3 cores; on this pod's 2 cores 
 a 2-hour film takes **about 2.5 to 3 hours**, so a night holds about two films. `STOP_AFTER_HOURS`
 (default 6) works like this: a file is only **started** if its estimated time (`duration / ENCODE_SPEED`)
 fits before that many hours after the run began, otherwise `SKIP-NO-TIME` and it waits for a later night.
+A film longer than about `STOP_AFTER_HOURS × ENCODE_SPEED` (about 4 h of film) never fits and is logged
+`SKIP-NO-TIME` every night: to do it, run it by hand with `ONLY_FILE`, `STOP_AFTER_HOURS=0` and a longer
+`activeDeadlineSeconds` on that one Job.
 The Job also has a hard deadline of 7 h (`activeDeadlineSeconds`). A stop (deadline, or `kubectl delete job`)
-is **clean**: ffmpeg is stopped, the half-made file becomes `<stem>.failed-kf`, the original is untouched, the
-run exits 0 with a ledger line `interrupted`. Delete that `.failed-kf` so the folder is tried again.
+is **clean for the files**: ffmpeg is stopped, the half-made file becomes `<stem>.failed-kf`, the original is
+untouched, the script exits 0 with a ledger line `interrupted`. But when the deadline fires, **Kubernetes
+shows the Job as Failed (DeadlineExceeded)** whatever the script says. That `.failed-kf` also **blocks that
+folder** on later nights until you delete it. The time estimate is there to make this rare.
 
 ## Not at the same time as media-audio-compat
 

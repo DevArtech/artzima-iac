@@ -72,7 +72,7 @@ declare -A P
 probe() {
   local file=$1 pre=$2 out line key val
   out=$("$FFPROBE" -v error -of flat=s=. \
-    -show_entries "format=duration,format_name,size:stream=index,codec_type,codec_name,profile,channels,width,height,pix_fmt:stream_disposition=default,attached_pic:stream_tags=language,title" \
+    -show_entries "format=duration,format_name,size:stream=index,codec_type,codec_name,profile,channels,width,height,pix_fmt:stream_disposition=default,attached_pic:stream_tags=language,title:chapter=id" \
     -- "$file") || return 1
   while IFS= read -r line; do
     key=${line%%=*}
@@ -84,6 +84,9 @@ probe() {
   local n=0
   while [[ -n ${P["${pre}streams.stream.$n.codec_type"]+x} ]]; do n=$((n + 1)); done
   P["${pre}n"]=$n
+  n=0
+  while [[ -n ${P["${pre}chapters.chapter.$n.id"]+x} ]]; do n=$((n + 1)); done
+  P["${pre}nch"]=$n
 }
 sp() { printf '%s' "${P["$1streams.stream.$2.$3"]:-}"; } # sp PREFIX INDEX FIELD
 clear_prefix() { local k; for k in "${!P[@]}"; do [[ $k == "$1".* ]] && unset 'P[$k]'; done; return 0; }
@@ -116,10 +119,10 @@ sig() {
 }
 
 # classify FILE: sets CLASS (CANDIDATE|SKIP-*) REASON VABS VREL DUR VCODEC. Probes into prefix o.
-CLASS="" REASON="" VABS="" VREL="" DUR="" VCODEC="" NVIDEO=0
+CLASS="" REASON="" VABS="" VREL="" DUR="" VCODEC="" NVIDEO=0 CHTRACKS=0
 classify() {
   local file=$1 i t c nreal=0 odd="" fmt want mv
-  CLASS="" REASON="" VABS="" VREL="" DUR="" VCODEC="" NVIDEO=0
+  CLASS="" REASON="" VABS="" VREL="" DUR="" VCODEC="" NVIDEO=0 CHTRACKS=0
   clear_prefix o
   if ! probe "$file" o. 2>/dev/null; then CLASS=SKIP-PROBE-ERROR REASON="ffprobe failed"; return 0; fi
   fmt=${P[o.format.format_name]:-?}
@@ -134,6 +137,8 @@ classify() {
         if [[ $(sp o. "$i" disposition.attached_pic) != 1 ]]; then nreal=$((nreal + 1)); fi ;;
       audio | subtitle) ;;
       attachment) [[ $want == matroska ]] || odd+="${odd:+,}attachment" ;;
+      data) # an mp4 chapter track shows up as bin_data; chapters are rebuilt by -map_chapters, so it is not copied
+        if [[ $want == mp4 && $c == bin_data && ${P[o.nch]} -gt 0 ]]; then CHTRACKS=$((CHTRACKS + 1)); else odd+="${odd:+,}$t($c)"; fi ;;
       *) odd+="${odd:+,}$t($c)" ;;
     esac
   done
@@ -259,6 +264,7 @@ verify() {
       return 0
     fi
   done
+  if [[ ${P[o.nch]} != "${P[n.nch]}" ]]; then VERR="chapter count ${P[o.nch]} -> ${P[n.nch]}"; return 0; fi
   mv=$(main_video n.)
   nabs=${mv% *}
   if [[ -z $nabs ]]; then VERR="no video stream in the new file"; return 0; fi
@@ -294,7 +300,9 @@ process() { # file size oldgap; sets RESULT=ok|failed (called without ||, so set
   local v=$VREL vi
   # Order: every stream except attachments (same order), then attachments (Matroska refuses an
   # attachment stream before other streams). Everything is copied except the one real video stream.
-  a+=(-map 0 -map -0:t -map "0:t?" -c:a copy -c:s copy -c:t copy "-c:v:$v" libx264 "-preset:v:$v" veryfast "-crf:v:$v" "$X264_CRF"
+  a+=(-map 0 -map -0:t)
+  if ((CHTRACKS > 0)); then a+=(-map -0:d); fi
+  a+=(-map "0:t?" -c:a copy -c:s copy -c:t copy "-c:v:$v" libx264 "-preset:v:$v" veryfast "-crf:v:$v" "$X264_CRF"
     "-profile:v:$v" high "-pix_fmt:v:$v" yuv420p "-sc_threshold:v:$v" 0 "-threads:v:$v" "$THREADS"
     "-force_key_frames:v:$v" "expr:gte(t,n_forced*$KF_INTERVAL)" "-fps_mode:v:$v" passthrough
     -map_metadata 0 -map_chapters 0 -max_muxing_queue_size 4096)
@@ -353,7 +361,7 @@ busy_in() { # dir: prints one temp/failed file of either tool
 }
 
 run() {
-  local mode=$1 size f ndone=0 skipped=0 seen=0 old=0 regular=0 need=0 deadline=0 cutoff=0 now mt age busy gap est
+  local mode=$1 size f ndone=0 skipped=0 seen=0 old=0 regular=0 need=0 deadline=0 cutoff=0 now mt added b age busy gap est
   RUN=$(date -u +%Y%m%dT%H%M%SZ)
   if [[ ${ENABLED:-true} != true ]]; then log "ENABLED=${ENABLED:-} : kill switch, nothing done"; return 0; fi
   [[ -x $FFMPEG && -x $FFPROBE ]] || die "ffmpeg/ffprobe not found at $FFMPEG / $FFPROBE"
@@ -383,7 +391,13 @@ run() {
     excluded "$f" && continue
     seen=$((seen + 1))
     mt=$(stat -c %Y -- "$f")
-    if [[ -z $ONLY_FILE && $cutoff != 0 ]] && ((mt <= cutoff)); then old=$((old + 1)); continue; fi
+    # "Added" time = the oldest of the file and its backups: a rename keeps the backup's mtime, while
+    # media-audio-compat's (or our own) swap gives the new file a fresh one.
+    added=$mt
+    for b in "$f.orig-audio" "$f.orig-video"; do
+      if [[ -e $b ]] && (($(stat -c %Y -- "$b") < added)); then added=$(stat -c %Y -- "$b"); fi
+    done
+    if [[ -z $ONLY_FILE && $cutoff != 0 ]] && ((added <= cutoff)); then old=$((old + 1)); continue; fi
     now=$(date +%s)
     age=$((now - mt))
     if ((age < MIN_AGE_MINUTES * 60)); then
@@ -435,7 +449,7 @@ run() {
 selftest() {
   local w ok=1 rc f
   w=$(mktemp -d)
-  mkdir -p "$w/m/A" "$w/m/B" "$w/m/C" "$w/m/D" "$w/m/E" "$w/m/F" "$w/m/G" "$w/m/H"
+  mkdir -p "$w/m/A" "$w/m/B" "$w/m/C" "$w/m/D" "$w/m/E" "$w/m/F" "$w/m/G" "$w/m/H" "$w/m/I"
   local g10=(-c:v libx264 -preset ultrafast -g 240 -keyint_min 240 -sc_threshold 0 -pix_fmt yuv420p) # 10 s at 24 fps
   local src=(-f lavfi -i "testsrc2=size=320x180:rate=24:duration=60" -f lavfi -i "sine=frequency=440:duration=60:sample_rate=48000")
   printf '1\n00:00:01,000 --> 00:00:03,000\nhello\n' >"$w/sub.srt"
@@ -444,7 +458,8 @@ selftest() {
   "$FFMPEG" -v error "${src[@]}" -i "$w/sub.srt" -i "$w/meta.txt" -map 0:v -map 1:a -map 2:s -map_metadata 3 -map_chapters 3 "${g10[@]}" \
     -c:a ac3 -c:s srt -metadata:s:a:0 language=eng -attach "$w/sub.srt" -metadata:s:t mimetype=application/x-truetype-font "$w/m/A/A.mkv"
   # B: mp4, 10 s keyframes, aac -> needs the fix
-  "$FFMPEG" -v error "${src[@]}" -map 0:v -map 1:a "${g10[@]}" -c:a aac -movflags +faststart "$w/m/B/B.mp4"
+  "$FFMPEG" -v error "${src[@]}" -i "$w/sub.srt" -i "$w/meta.txt" -map 0:v -map 1:a -map 2:s -map_chapters 3 "${g10[@]}" -c:a aac -c:s mov_text \
+    -movflags +faststart "$w/m/B/B.mp4" # chaptered mp4 with a subtitle
   # C: already every 2 s -> quiet skip
   "$FFMPEG" -v error "${src[@]}" -map 0:v -map 1:a -c:v libx264 -preset ultrafast -g 48 -keyint_min 48 -sc_threshold 0 -c:a aac "$w/m/C/C.mkv"
   # D: hevc -> SKIP-NOT-H264
@@ -453,6 +468,9 @@ selftest() {
   cp "$w/m/A/A.mkv" "$w/m/E/E.mkv"; cp "$w/m/A/A.mkv" "$w/m/F/F.mkv"; cp "$w/m/A/A.mkv" "$w/m/G/G.mkv"
   : >"$w/m/G/other.failed-ac3"
   cp "$w/m/A/A.mkv" "$w/m/H/H.mkv"; cp "$w/m/H/H.mkv" "$w/m/H/H.mkv.orig-video" # H: backup exists
+  # I: old film that media-audio-compat converted (fresh file, old .orig-audio) -> still "old"
+  cp "$w/m/A/A.mkv" "$w/m/I/I.mkv"; cp "$w/m/A/A.mkv" "$w/m/I/I.mkv.orig-audio"
+  touch -d '10 days ago' "$w/m/I/I.mkv.orig-audio"; touch -d '1 hour ago' "$w/m/I/I.mkv"
   touch -d '1 hour ago' "$w"/m/A/A.mkv "$w"/m/B/B.mp4 "$w"/m/C/C.mkv "$w"/m/D/D.mkv "$w"/m/G/G.mkv "$w"/m/H/H.mkv
   touch -d '10 days ago' "$w/m/F/F.mkv"
   NEWER_THAN=$(date -d '2 days ago' +%FT%T%:z)
@@ -460,11 +478,18 @@ selftest() {
     NEWER_THAN STOP_AFTER_HOURS=0 MIN_AGE_MINUTES=15
   local before after
   before=$(find "$w/m" -printf '%p %s %T@\n' | sort)
-  echo "== plan: must change nothing"
-  bash "$0" plan
+  echo "== plan: must change nothing; I (old .orig-audio) must count as older-than-cutoff (=2 with F)"
+  bash "$0" plan 2>&1 | tee "$w/plan.log"
+  grep -q 'older-than-cutoff=2 ' "$w/plan.log" || { echo "selftest: .orig-audio did not keep the file old"; ok=0; }
   after=$(find "$w/m" -printf '%p %s %T@\n' | sort)
   [[ $before == "$after" ]] || { echo "selftest: plan changed files"; ok=0; }
   [[ ! -e $w/state ]] || { echo "selftest: plan created state"; ok=0; }
+  echo "== STOP_AFTER_HOURS: nothing that cannot finish in time is started"
+  local snap2
+  snap2=$(find "$w/m" -printf '%p %s %T@\n' | sort)
+  rc=0; STOP_AFTER_HOURS=1 ENCODE_SPEED=0.001 bash "$0" apply 2>&1 | tee "$w/stop.log" || rc=$?
+  grep -q 'SKIP-NO-TIME' "$w/stop.log" || { echo "selftest: no SKIP-NO-TIME"; ok=0; }
+  [[ $snap2 == "$(find "$w/m" -printf '%p %s %T@\n' | sort)" ]] || { echo "selftest: STOP_AFTER_HOURS run changed files"; ok=0; }
   echo "== forced verify failure (KF_VERIFY_GAP=0.5) on A: must end in .failed-kf, original untouched"
   local sum
   sum=$(sha256sum "$w/m/A/A.mkv")
@@ -487,6 +512,7 @@ selftest() {
     echo "== $f"
     "$FFPROBE" -v error -show_entries stream=index,codec_type,codec_name,channels:stream_disposition=default:stream_tags=language -of compact=p=0 "$w/m/$f"
   done
+  [[ $("$FFPROBE" -v error -show_chapters -of csv=p=0 "$w/m/B/B.mp4" | wc -l) == 2 ]] || { echo "selftest: mp4 chapters lost"; ok=0; }
   [[ $("$FFPROBE" -v error -show_chapters -of csv=p=0 "$w/m/A/A.mkv" | wc -l) == 2 ]] || { echo "selftest: chapters lost"; ok=0; }
   [[ $("$FFPROBE" -v error -select_streams t -show_entries stream=codec_name -of csv=p=0 "$w/m/A/A.mkv") == ttf ]] || { echo "selftest: attachment lost"; ok=0; }
   [[ $(grep -abo -e moov -e mdat "$w/m/B/B.mp4" | head -1 | cut -d: -f2) == moov ]] || { echo "selftest: mp4 is not faststart"; ok=0; }
