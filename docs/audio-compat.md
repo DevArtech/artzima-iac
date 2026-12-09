@@ -137,6 +137,12 @@ find /data/media/movies /data/media/tv -name '*.orig-audio' -delete             
 Leftover `*.failed-ac3` files (only after a failed run) can be deleted the same way once you have read
 the failure.
 
+## Not at the same time as media-keyframe-compat
+
+[`media-keyframe-compat`](keyframe-compat.md) (nightly 03:00) edits the same files. This tool skips a folder
+holding its `*.tmp-kf.*` / `*.failed-kf*` files, and **refuses to start while it holds its lock**
+(`data/keyframe-compat/lock`); it refuses the same way in the other direction.
+
 ## Troubleshooting
 
 - **Job Failed**: `kubectl -n media logs job/<name>` ends with `FATAL: <file>: <reason>`. Nothing was

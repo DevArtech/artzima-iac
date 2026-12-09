@@ -1,0 +1,22 @@
+---
+# media-keyframe-compat: gives NEWLY ADDED films a keyframe every 2 s so they play on the Roku (Jellyfin
+# Roku app) without desync, lost audio or buffering. One CronJob, nightly 03:00, ENABLED.
+# docs/keyframe-compat.md. Remove: drop this folder and its line in ../artzima/kustomization.yaml (the
+# ledger in data/keyframe-compat/ and any .orig-video backups stay on the NAS until you delete them).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: media
+resources:
+  - cronjob.yaml
+generatorOptions:
+  labels:
+    app.kubernetes.io/name: media-keyframe-compat
+configMapGenerator:
+  # Name gets a content hash: the CronJob always runs the script of its own commit.
+  - name: media-keyframe-compat-script
+    files:
+      - keyframe-compat.sh
+    options:
+      annotations:
+        # bash ${vars}, not Flux substitutions
+        kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -28,7 +28,7 @@
 # Safety: never deletes; never overwrites (ffmpeg -n, mv --no-clobber + checks); swaps only after
 # verification (streams, duration +-1 s, size, 5 min decode test of the new track: exit 0, no decode
 # errors, not silent, not >10 dB quieter than its source); skips files modified in the last
-# MIN_AGE_MINUTES, folders holding any *.tmp-ac3.mkv / *.failed-ac3, files with a .orig-audio; needs
+# MIN_AGE_MINUTES, folders holding any *.tmp-ac3.mkv / *.failed-ac3 (or media-keyframe-compat's *.tmp-kf.* / *.failed-kf), files with a .orig-audio; needs
 # free space >= 2x the file and >= MIN_FREE_GB; one file at a time, nice 15 (optional ffmpeg -readrate).
 # Flux postBuild substitution is disabled for this ConfigMap (kustomization.yaml): shell dollars are safe.
 set -Eeuo pipefail
@@ -232,7 +232,8 @@ process() { # file size; sets RESULT=done|skipped (called without ||, so set -e 
   if ((age < MIN_AGE_MINUTES * 60)); then log "SKIP (modified ${age}s ago) $f"; ledger skipped-recent "$f"; RESULT=skipped; return 0; fi
   # Any temp/failed output in the folder (ours or someone's hand-made one): leave the folder alone.
   local busy
-  busy=$(find "$dir" -maxdepth 1 \( -name '*.tmp-ac3.mkv' -o -name '*.failed-ac3*' \) -print -quit)
+  # (also media-keyframe-compat's *.tmp-kf.* / *.failed-kf*: the two tools edit the same files)
+  busy=$(find "$dir" -maxdepth 1 \( -name '*.tmp-ac3.mkv' -o -name '*.failed-ac3*' -o -name '*.tmp-kf.*' -o -name '*.failed-kf*' \) -print -quit)
   if [[ -n $busy ]]; then log "SKIP (temp/failed file in folder: $busy) $f"; ledger skipped-tmp-exists "$f" tmp "$busy"; RESULT=skipped; return 0; fi
   if [[ -e $orig ]]; then log "SKIP (backup already exists: $orig) $f"; ledger skipped-orig-exists "$f"; RESULT=skipped; return 0; fi
   avail=$(df -B1 --output=avail -- "$dir" | tail -1 | tr -d ' ')
@@ -378,6 +379,10 @@ run() {
   [[ -x $FFMPEG && -x $FFPROBE ]] || die "ffmpeg/ffprobe not found at $FFMPEG / $FFPROBE"
   if [[ $STOP_AFTER_HOURS != 0 ]]; then deadline=$(( $(date +%s) + STOP_AFTER_HOURS * 3600 )); fi
   if [[ $mode == apply ]]; then
+    # media-keyframe-compat (03:00) edits the same files: never run at once
+    if [[ -e ${KF_LOCK:-/data/keyframe-compat/lock} ]]; then
+      die "media-keyframe-compat is running (${KF_LOCK:-/data/keyframe-compat/lock} exists). The two tools never run at once. Try again later."
+    fi
     mkdir -p -- "$STATE_DIR"
     if ! mkdir -- "$STATE_DIR/lock" 2>/dev/null; then
       die "another run holds $STATE_DIR/lock ($(cat "$STATE_DIR/lock/owner" 2>/dev/null)). If no job is running, remove that folder by hand."
@@ -389,7 +394,7 @@ run() {
   log "run $RUN mode=$mode roots='$LIBRARY_ROOTS' max_files=$MAX_FILES only='${ONLY_FILE}' min_free=${MIN_FREE_GB}GB readrate=$READRATE"
   while IFS=$'\t' read -r -d '' size f; do
     [[ $f =~ \.mkv$ ]] || continue          # only Matroska can be NEEDS-AC3
-    [[ $f == *.tmp-ac3.mkv ]] && continue
+    [[ $f == *.tmp-ac3.mkv || $f == *.tmp-kf.* ]] && continue
     if [[ -n $ONLY_FILE && $f != "$ONLY_FILE" ]]; then continue; fi
     excluded "$f" && continue
     seen=$((seen + 1))
