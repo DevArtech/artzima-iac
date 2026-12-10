@@ -31,7 +31,28 @@ spec:
           initContainers:
             - name: consistent-copy
               image: &backupImage docker.io/itzg/mc-backup:2026.12.0@sha256:a5a96293373e8b45de0279fee3e1c64faa01f07fc6963d2dd9ce27168da62ce2
-              args: [now]
+              # The image's backup needs the server's RCON (save-off, save-all) and fails without it. A server stopped on
+              # purpose (replicas 0) has nothing to flush: its world files are final, so they are archived directly.
+              # "Stopped" is proven, never assumed: both ports refuse and nothing under /data changed in 10 minutes.
+              # Anything else (a server that is starting, or one that hangs) fails the Job loudly, as before.
+              command: [bash, -euc]
+              args:
+                - |
+                  tcp() { (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null; }
+                  if tcp "$RCON_HOST" 25575 || tcp "$SERVER_HOST" 25565; then
+                    exec /usr/bin/backup now
+                  fi
+                  if [ -n "$(find /data -type f -mmin -10 -print -quit)" ]; then
+                    echo "ERROR ports refuse, but /data changed in the last 10 minutes: the server may be starting or hung" >&2
+                    echo "ERROR not archiving a world that can still change" >&2
+                    exit 1
+                  fi
+                  echo "INFO the server is stopped (ports refuse, no file changed for 10 minutes): archiving the world directly"
+                  out="/backups/world-$(date +%Y%m%d-%H%M%S).tar.gz"
+                  tar --exclude '*.jar' --exclude cache --exclude logs --exclude '*.tmp' --exclude server.properties --exclude '.rcon-cli.*' \
+                    -I 'gzip -1' -cf "$out" -C /data .
+                  test -s "$out"
+                  echo "INFO wrote $out"
               env:
                 - { name: RCON_HOST, value: minecraft-rcon }
                 - { name: SERVER_HOST, value: minecraft }

@@ -76,6 +76,11 @@ The repository path is `minecraft/minecraft-data`. The copy excludes generated b
 and the files holding RCON credentials. The Job has no prune step. The scratch volume belongs
 to the Job pod, and the completed Job can be removed after checking its logs.
 
+When the server is stopped on purpose (replicas 0) the image's RCON steps cannot run, so the first container
+archives the world files directly. It does that only when it has proof: both the RCON and game ports refuse
+connections and no file under `/data` changed in the last 10 minutes. Otherwise (a server that is starting or hung)
+the Job fails loudly instead of archiving a world that can still change. The second container is the same in both cases.
+
 To run and check a manual backup:
 
 ```bash
