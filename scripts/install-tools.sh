@@ -18,15 +18,15 @@ KUBECONFORM=0.8.0
 # renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.+)$
 FLUX=2.10.1
 # renovate: datasource=github-releases depName=helm/helm extractVersion=^v(?<version>.+)$
-HELM=4.3.2
+HELM=4.3.3
 # renovate: datasource=github-releases depName=siderolabs/talos extractVersion=^v(?<version>.+)$
 TALOS=1.14.6
 # renovate: datasource=github-releases depName=hadolint/hadolint extractVersion=^v(?<version>.+)$
-HADOLINT=2.15.1
+HADOLINT=2.16.1
 # renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$
 ACTIONLINT=1.7.12
 # renovate: datasource=github-releases depName=koalaman/shellcheck extractVersion=^v(?<version>.+)$
-SHELLCHECK=0.11.0
+SHELLCHECK=0.12.0
 # renovate: datasource=github-releases depName=gitleaks/gitleaks extractVersion=^v(?<version>.+)$
 GITLEAKS=8.30.1
 GITLEAKS_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -35,7 +35,7 @@ INFISICALSDK=1.4.1
 # renovate: datasource=pypi depName=argon2-cffi
 ARGON2_CFFI=25.1.0 # make gen-secrets: Argon2id PHC hashes (Vaultwarden ADMIN_TOKEN)
 # renovate: datasource=pypi depName=bcrypt
-BCRYPT=5.0.0       # make gen-secrets: bcrypt hashes (Backrest UI login)
+BCRYPT=5.1.0       # make gen-secrets: bcrypt hashes (Backrest UI login)
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
 KUBECTL=v1.37.2
 # renovate: datasource=pypi depName=uv
