@@ -10,7 +10,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 # "# renovate:" annotations (renovate.json). GITLEAKS_SHA256 must be updated with GITLEAKS
 # (the PR fails `make deps` until it is: on purpose, a human checks the new checksum).
 # renovate: datasource=github-releases depName=opentofu/opentofu extractVersion=^v(?<version>.+)$
-TOFU=1.13.9
+TOFU=1.13.11
 # renovate: datasource=github-releases depName=kubernetes-sigs/kustomize extractVersion=^kustomize/v(?<version>.+)$
 KUSTOMIZE=5.8.3
 # renovate: datasource=github-releases depName=yannh/kubeconform extractVersion=^v(?<version>.+)$
@@ -20,7 +20,7 @@ FLUX=2.10.1
 # renovate: datasource=github-releases depName=helm/helm extractVersion=^v(?<version>.+)$
 HELM=4.3.2
 # renovate: datasource=github-releases depName=siderolabs/talos extractVersion=^v(?<version>.+)$
-TALOS=1.14.6
+TALOS=1.14.8
 # renovate: datasource=github-releases depName=hadolint/hadolint extractVersion=^v(?<version>.+)$
 HADOLINT=2.15.1
 # renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$
@@ -37,9 +37,9 @@ ARGON2_CFFI=25.1.0 # make gen-secrets: Argon2id PHC hashes (Vaultwarden ADMIN_TO
 # renovate: datasource=pypi depName=bcrypt
 BCRYPT=5.0.0       # make gen-secrets: bcrypt hashes (Backrest UI login)
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-KUBECTL=v1.37.2
+KUBECTL=v1.37.4
 # renovate: datasource=pypi depName=uv
-UV=0.13.9
+UV=0.13.13
 # renovate: datasource=pypi depName=ansible-core
 ANSIBLE_CORE=2.22.1
 # renovate: datasource=pypi depName=ansible-lint
