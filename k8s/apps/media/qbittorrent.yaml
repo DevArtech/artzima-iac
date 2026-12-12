@@ -77,7 +77,7 @@ spec:
           seed-config:
             image:
               repository: docker.io/library/python
-              tag: 3.14.10-alpine3.24
+              tag: 3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
             command: ["python3", "-I", "/scripts/seed.py", "qbittorrent"]
             env:
               QBITTORRENT_USERNAME:
@@ -108,7 +108,7 @@ spec:
           gluetun:
             image:
               repository: docker.io/qmcgaw/gluetun
-              tag: v3.41.3
+              tag: v3.41.3@sha256:fa19cc76b2af13d57a8d3dc3066f2ada061b1c761b8aecf989b3877c0486e027
             restartPolicy: Always
             dependsOn: seed-config # render order: seed-config, gluetun
             # gluetun wiki (Kubernetes): a restarted gluetun container finds the
