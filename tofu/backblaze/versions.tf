@@ -3,11 +3,11 @@ terraform {
   required_providers {
     b2 = {
       source  = "Backblaze/b2"
-      version = "= 0.14.1" # latest published (2026-10-23); embeds the B2 SDK, no Python needed
+      version = "0.15.0" # latest published (2026-10-23); embeds the B2 SDK, no Python needed
     }
     infisical = {
       source  = "infisical/infisical"
-      version = "= 0.20.18"
+      version = "0.20.31"
     }
   }
 }
