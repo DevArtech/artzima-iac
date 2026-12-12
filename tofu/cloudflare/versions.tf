@@ -3,7 +3,7 @@ terraform {
   required_providers {
     cloudflare = {
       source  = "cloudflare/cloudflare"
-      version = "= 5.29.0"
+      version = "5.30.0"
     }
     random = {
       source  = "hashicorp/random"
@@ -11,7 +11,7 @@ terraform {
     }
     infisical = {
       source  = "infisical/infisical"
-      version = "= 0.20.18"
+      version = "0.20.31"
     }
   }
 }
