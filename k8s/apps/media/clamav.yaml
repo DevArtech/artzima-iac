@@ -58,7 +58,7 @@ spec:
           seed-db:
             image: &image
               repository: docker.io/clamav/clamav
-              tag: "1.5.5"
+              tag: "1.5.5@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56"
             command: ["/bin/sh", "-c"]
             # Once per pod (the marker is written only after a complete copy, so an
             # interrupted copy is redone): after a container restart the volume keeps the
