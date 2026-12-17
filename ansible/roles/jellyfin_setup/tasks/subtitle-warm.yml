@@ -1,0 +1,133 @@
+---
+# jellyfin-subtitle-warm: a systemd timer on the Jellyfin LXC that asks Jellyfin's own API for the
+# embedded text subtitles of newly added films (docs/subtitle-warm.md). No new key: it uses the
+# Jellyfin API key 'artzima-iac' that `make jellyfin` already keeps in Infisical /k8s/media.
+#   /usr/local/sbin/jellyfin-subtitle-warm          the tool (files/jellyfin-subtitle-warm.py)
+#   /etc/jellyfin-subtitle-warm/config.env          knobs (jellyfin_setup_subtitle_warm in defaults)
+#   /etc/jellyfin-subtitle-warm/api-key             the key, root:jellyfin 0640
+#   /etc/jellyfin-subtitle-warm/exclude             OPTIONAL, by hand, NOT managed here (private titles)
+#   /var/lib/jellyfin-subtitle-warm/ledger.jsonl    one JSON line per film and run
+- name: Read the Jellyfin API key from Infisical /k8s/media
+  ansible.builtin.set_fact:
+    jellyfin_setup_sw_key: >-
+      {{ (query('infisical.vault.read_secrets', url=artzima_infisical_url, project_id=artzima_infisical_k8s_project,
+      env_slug=artzima_infisical_env, path='/k8s/media', as_dict=True)[0] | default({}, true)).JELLYFIN_API_KEY | default('') }}
+  delegate_to: localhost
+  become: false
+  no_log: true # the lookup reads the whole /k8s/media folder
+  tags: [subtitle_warm]
+
+- name: The key exists (make jellyfin creates it)
+  ansible.builtin.assert:
+    that: jellyfin_setup_sw_key | length > 0
+    fail_msg: "/k8s/media/JELLYFIN_API_KEY is missing in Infisical (run `make jellyfin` once, then this again)"
+  tags: [subtitle_warm]
+
+- name: Config and state folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: jellyfin
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /etc/jellyfin-subtitle-warm, owner: root, mode: "0750" }
+    - { path: /var/lib/jellyfin-subtitle-warm, owner: jellyfin, mode: "0750" }
+  tags: [subtitle_warm]
+
+- name: The API key (readable by user jellyfin, which runs the tool; nobody else)
+  ansible.builtin.copy:
+    dest: /etc/jellyfin-subtitle-warm/api-key
+    content: "{{ jellyfin_setup_sw_key }}"
+    owner: root
+    group: jellyfin
+    mode: "0640"
+  no_log: true
+  tags: [subtitle_warm]
+
+- name: Knobs
+  ansible.builtin.copy:
+    dest: /etc/jellyfin-subtitle-warm/config.env
+    owner: root
+    group: jellyfin
+    mode: "0644"
+    content: |
+      # Managed by Ansible (jellyfin_setup, defaults jellyfin_setup_subtitle_warm). docs/subtitle-warm.md
+      ENABLED={{ jellyfin_setup_subtitle_warm.enabled | string | lower }}
+      MODE={{ jellyfin_setup_subtitle_warm.mode }}
+      NEWER_THAN={{ jellyfin_setup_subtitle_warm.newer_than }}
+      MAX_RUN_MINUTES={{ jellyfin_setup_subtitle_warm.max_run_minutes }}
+      MIN_AGE_MINUTES={{ jellyfin_setup_subtitle_warm.min_age_minutes }}
+      ASSUMED_MB_PER_S={{ jellyfin_setup_subtitle_warm.assumed_mb_per_s }}
+      LIBRARY_ROOTS="{{ jellyfin_setup_subtitle_warm.library_roots }}"
+  register: jellyfin_setup_sw_conf
+  tags: [subtitle_warm]
+
+- name: The tool
+  ansible.builtin.copy:
+    src: jellyfin-subtitle-warm.py
+    dest: /usr/local/sbin/jellyfin-subtitle-warm
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [subtitle_warm]
+
+- name: Service and timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/{{ item.name }}
+    mode: "0644"
+    content: "{{ item.content }}"
+  loop:
+    - name: jellyfin-subtitle-warm.service
+      content: |
+        # Managed by Ansible (jellyfin_setup). docs/subtitle-warm.md
+        [Unit]
+        Description=Fill Jellyfin's subtitle cache for newly added films
+        After=jellyfin.service
+        RequiresMountsFor=/data/media
+
+        [Service]
+        Type=oneshot
+        User=jellyfin
+        Group=jellyfin
+        EnvironmentFile=/etc/jellyfin-subtitle-warm/config.env
+        ExecStart=/usr/bin/python3 -I /usr/local/sbin/jellyfin-subtitle-warm
+        # The tool itself stops at max_run_minutes; this is the backstop (SIGTERM, then a clean stop).
+        TimeoutStartSec=95min
+        Nice=10
+        IOSchedulingClass=idle
+        NoNewPrivileges=true
+        PrivateTmp=true
+        ProtectSystem=strict
+        ProtectHome=true
+        ReadWritePaths=/var/lib/jellyfin-subtitle-warm
+    - name: jellyfin-subtitle-warm.timer
+      content: |
+        # Managed by Ansible (jellyfin_setup). docs/subtitle-warm.md
+        [Unit]
+        Description=Fill Jellyfin's subtitle cache for newly added films ({{ jellyfin_setup_subtitle_warm.calendar | join('; ') }})
+
+        [Timer]
+        {% for c in jellyfin_setup_subtitle_warm.calendar %}
+        OnCalendar={{ c }}
+        {% endfor %}
+        AccuracySec=1min
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+  register: jellyfin_setup_sw_units
+  tags: [subtitle_warm]
+
+- name: Reload systemd # noqa: no-handler (the timer is enabled right below)
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: jellyfin_setup_sw_units is changed
+  tags: [subtitle_warm]
+
+- name: Enable the timer
+  ansible.builtin.systemd_service:
+    name: jellyfin-subtitle-warm.timer
+    enabled: true
+    state: started
+  tags: [subtitle_warm]

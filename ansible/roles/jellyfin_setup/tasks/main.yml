@@ -373,3 +373,7 @@
       when:
         - item.name in jellyfin_setup_inf_now
         - jellyfin_setup_inf_now[item.name] != lookup('ansible.builtin.vars', item.var)
+
+# ---------------------------------------------------------------- subtitle cache warming
+- name: Subtitle cache warming for newly added films (timer on this LXC)
+  ansible.builtin.include_tasks: subtitle-warm.yml

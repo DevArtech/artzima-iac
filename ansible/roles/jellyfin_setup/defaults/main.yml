@@ -84,3 +84,19 @@ jellyfin_setup_k8s_secrets:
 # (github.com/MakD/zombie-release, built for Jellyfin 12; Finimalism didn't look right). Optional colour
 # schemes go on extra @import lines (see its README). Empty = no theme.
 jellyfin_setup_custom_css: '@import url(https://cdn.jsdelivr.net/gh/MakD/zombie-release@latest/zombie_revived.css);'
+
+# jellyfin-subtitle-warm (docs/subtitle-warm.md): asks Jellyfin for the embedded text subtitles of films
+# ADDED SINCE the date below, so the first play does not wait for an ffmpeg pass over the whole file.
+# Timer: after Jellyfin's own library scan (every 12 h, about 10:30 and 22:30 PT) and after the 03:00
+# media-keyframe-compat job's swaps are rescanned, so a swapped file is warmed again within ~1.5 h.
+jellyfin_setup_subtitle_warm:
+  enabled: true # false = the tool exits at once (pause switch, no restart needed)
+  mode: apply # plan = only list what would be done
+  newer_than: "2026-12-16T16:20-08:00" # Jellyfin DateCreated >= this (absolute, with offset); "all" = whole library
+  calendar: # systemd OnCalendar, evaluated in this time zone
+    - "*-*-* 04:00:00 America/Los_Angeles"
+    - "*-*-* 12:00:00 America/Los_Angeles"
+  max_run_minutes: 90 # a film is only started if it should finish inside this; the unit stops the run at 95
+  min_age_minutes: 15 # files modified more recently are skipped (an import may still be running)
+  assumed_mb_per_s: 30 # NFS read speed assumed for the time estimate (measured 78)
+  library_roots: /data/media/movies # films only
