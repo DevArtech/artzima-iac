@@ -30,7 +30,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           initContainers:
             - name: consistent-copy
-              image: &backupImage docker.io/itzg/mc-backup:2026.12.0@sha256:a5a96293373e8b45de0279fee3e1c64faa01f07fc6963d2dd9ce27168da62ce2
+              image: &backupImage docker.io/itzg/mc-backup:2026.12.2@sha256:1607bc2a18a21d701c3ac607a8585bf1158a008cfb3363e881c1a5e4120c8301
               # The image's backup needs the server's RCON (save-off, save-all) and fails without it. A server stopped on
               # purpose (replicas 0) has nothing to flush: its world files are final, so they are archived directly.
               # "Stopped" is proven, never assumed: both ports refuse and nothing under /data changed in 10 minutes.
