@@ -325,7 +325,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: test
-              image: docker.io/alpine/k8s:1.37.3
+              image: docker.io/alpine/k8s:1.37.4
               command:
                 - /bin/sh
                 - -c
@@ -560,7 +560,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: test
-              image: docker.io/alpine/k8s:1.37.3
+              image: docker.io/alpine/k8s:1.37.4
               command:
                 - /bin/sh
                 - -c
@@ -795,7 +795,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: test
-              image: docker.io/alpine/k8s:1.37.3
+              image: docker.io/alpine/k8s:1.37.4
               command:
                 - /bin/sh
                 - -c
@@ -1030,7 +1030,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: test
-              image: docker.io/alpine/k8s:1.37.3
+              image: docker.io/alpine/k8s:1.37.4
               command:
                 - /bin/sh
                 - -c
