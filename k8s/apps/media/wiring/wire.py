@@ -29,7 +29,7 @@ Secrets from Infisical /k8s/media) and are never printed.
      FlareSolverr indexer proxy (only if FLARESOLVERR_URL is set); the indexer
      "Internet Archive" (public, no account) and NZBGeek (Usenet, /k8s/media/NZBGEEK_API_KEY),
      synced to the three apps; plus the free public torrent indexers Knaben and TorrentDownload
-     (music only: tag `music-torrents`, priority 40 after NZBGeek, synced to Lidarr alone)
+     (tags `music-torrents` and `video`, priority 40 after NZBGeek, synced to all three apps)
   4. Bazarr: Sonarr + Radarr connection
   4b. UI logins: forms login on Sonarr/Radarr/Lidarr/Prowlarr/Bazarr = the Jellyfin admin
      login (checked by a test login / Bazarr's stored digest; written only on difference)
@@ -394,7 +394,7 @@ def arr(api: Api, kind: str, cfg: dict) -> None:
 OWNED_TAG = "owned-rip"
 VIDEO_TAG = "video"  # Prowlarr tag: Sonarr/Radarr apps and the indexers they may receive
 SEARCH_ONLY = "Search only"  # Prowlarr app profile: automatic + interactive search, no RSS
-MUSIC_TAG = "music-torrents"  # Prowlarr tag on the music-only torrent indexers (untagged Lidarr gets them)
+MUSIC_TAG = "music-torrents"  # Prowlarr tag on the public torrent indexers (also tagged VIDEO_TAG)
 ID_IN_NAME = re.compile(r"[\[{](tmdb|tmdbid|tvdb|tvdbid|imdb|imdbid)-(tt\d+|\d+)[\]}]", re.I)
 TITLE_YEAR = re.compile(r"^(?P<title>.+?)[\s._-]*[(\[](?P<year>(?:19|20)\d{2})[)\]]")
 
@@ -517,7 +517,7 @@ def prowlarr(api: Api, apps: list[dict], flaresolverr: str) -> None:
         return
     # A tagged app only receives indexers that carry one of its tags; an untagged app receives
     # all. Sonarr/Radarr carry VIDEO_TAG (NZBGeek, Internet Archive), Lidarr none: it gets those
-    # too, plus the music-only torrent indexers (MUSIC_TAG) that never reach Sonarr/Radarr.
+    # too. The public torrent indexers carry MUSIC_TAG and VIDEO_TAG, so all three apps get them.
     video = ensure_tag(Api(api.name, api.base, api.headers, prefix="/api/v1"), VIDEO_TAG)
     for a in apps:
         upsert(api, "/api/v1/applications", a["impl"], a["impl"],
@@ -1230,11 +1230,11 @@ def main() -> None:
     # an account belong in git. More are added by hand in Prowlarr and sync the same way.
     prowlarr_indexers(Api("Prowlarr", url["prowlarr"], {"X-Api-Key": keys["prowlarr"]}),
                       {"internetarchive": {"tags": [VIDEO_TAG], "priority": 25, "profile": SEARCH_ONLY},
-                       # Free public torrent indexers for music the Usenet side lacks (indie bands):
-                       # Lidarr only, tried after NZBGeek (priority 40 vs 25). Knaben is an aggregator
+                       # Free public torrent indexers for what the Usenet side lacks (indie bands, films):
+                       # all three apps, tried after NZBGeek (priority 40 vs 25). Knaben is an aggregator
                        # (it carries The Pirate Bay's results); both answer without FlareSolverr.
-                       "Knaben": {"tags": [MUSIC_TAG], "priority": 40},
-                       "torrentdownload": {"tags": [MUSIC_TAG], "priority": 40}})
+                       "Knaben": {"tags": [MUSIC_TAG, VIDEO_TAG], "priority": 40},
+                       "torrentdownload": {"tags": [MUSIC_TAG, VIDEO_TAG], "priority": 40}})
     prowlarr_nzbgeek(Api("Prowlarr", url["prowlarr"], {"X-Api-Key": keys["prowlarr"]}),
                      os.environ.get("NZBGEEK_API_KEY", "").strip())
     bazarr(Api("Bazarr", url["bazarr"], {"X-API-KEY": keys["bazarr"]}), {

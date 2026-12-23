@@ -459,18 +459,19 @@ same files. Steps: [manual steps §10](manual-steps.md#10-media-stack-arr--qbitt
     that merge exits with `Failed to insert migration records … migrations` (SQLite or
     Postgres alike). The seed-config init container therefore writes `mediaServerType: 4`
     (Seerr's own "not configured" default) next to the API key (`k8s/apps/media/wiring/seed.py`).
-- **Music torrent indexers: Lidarr only, after NZBGeek.** Indie bands are missing on Usenet, so
-  Prowlarr also has two free, public, account-less indexers, **Knaben** (an aggregator that carries
-  The Pirate Bay's results) and **TorrentDownload**, picked because they pass Prowlarr's test and
-  return seeded music from the cluster without FlareSolverr (1337x, LimeTorrents, KickassTorrents
-  and similar sites are Cloudflare-blocked or reset the TLS connection; The Pirate Bay
-  returns nothing for Lidarr's empty-query sync test, so Lidarr refuses it). They carry the Prowlarr
-  tag `music-torrents` and priority 40 (NZBGeek and Internet Archive: 25, lower = first). A tagged
-  Prowlarr app only receives indexers with one of its tags and an untagged one receives all, so
-  Sonarr and Radarr carry the tag `video` (as do NZBGeek and Internet Archive) and Lidarr none.
-  Indexers added by hand without a tag therefore reach Lidarr only. Torrents download through
-  qBittorrent behind Surfshark into the `music` category, and Lidarr sees them only after ClamAV
-  found them clean (see *Malware protection* above).
+- **Public torrent indexers: all three apps, after NZBGeek.** Some titles are missing on Usenet
+  (indie bands, some films), so Prowlarr also has two free, public, account-less indexers,
+  **Knaben** (an aggregator that carries The Pirate Bay's results) and **TorrentDownload**, picked
+  because they pass Prowlarr's test and return seeded music from the cluster without FlareSolverr
+  (1337x, LimeTorrents, KickassTorrents and similar sites are Cloudflare-blocked or reset the TLS
+  connection; The Pirate Bay returns nothing for Lidarr's empty-query sync test, so Lidarr refuses
+  it). They were Lidarr-only at first; since 2026-12-22 Sonarr and Radarr get them too. They carry
+  the Prowlarr tags `music-torrents` and `video` and priority 40 (NZBGeek and Internet Archive:
+  25, lower = first). A tagged Prowlarr app only receives indexers with one of its tags and an
+  untagged one receives all, so Sonarr and Radarr carry the tag `video` (as do NZBGeek and
+  Internet Archive) and Lidarr none. Indexers added by hand without a tag therefore reach Lidarr
+  only. Torrents download through qBittorrent behind Surfshark, and the arrs see them only after
+  ClamAV found them clean (see *Malware protection* above).
   **Internet Archive uses the Prowlarr app profile "Search only" (no RSS).** archive.org's
   empty-term "latest torrents" poll (sorted by publicdate, which the apps run every few minutes)
   intermittently times out; each timeout lengthens Prowlarr's back-off until it flags the indexer
