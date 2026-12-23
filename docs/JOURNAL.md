@@ -194,3 +194,23 @@ cannot establish whether anyone downloaded a copy during the exposure window.
   while the LXC root disk stayed at 3.5 GB; stopping the stream removed them; the cleanup service
   deleted a 3-hour-old dummy file and folder and kept a new one; with a simulated missing NFS mount
   both the start check and the cleanup refused. Details: [manual steps §10.4](manual-steps.md#104-jellyfin-lxc-uidgid-mapping-unprivileged).
+
+## 22 December 2026 — Torrents must pass ClamAV before import
+
+- Asked for: torrents scanned like Usenet, fail closed. Until then the arrs imported a torrent the minute it was
+  complete, with only the file-name block list in front.
+- Built: [torrent-scan](torrent-scan.md). The arrs can't see qBittorrent's folder any more; they get hardlinks
+  of what ClamAV passed. Design and rejected options: [decisions](decisions.md#media-stack-arr--qbittorrent-via-surfshark--seerr).
+- Read first, in the source of the deployed versions (Radarr 7.0.3, Sonarr 4.0.20, Lidarr 3.1.6): a completed torrent
+  whose folder is missing stays *import pending* with a warning and is tried again every minute, without
+  blocklisting or a new search.
+- Verified live with throwaway copies of the three arrs (same images, mask, mapping code and qBittorrent; own
+  categories and library) and self-made torrents of silent media, some with the EICAR test file:
+  - clean film, episode and album: held about a minute, then imported as hardlinks, still seeding;
+  - the same with EICAR: stopped, moved to quarantine, never imported, alert active in Alertmanager;
+  - clamd stopped for 98 s: held and visible in the queue, imported by itself after clamd was back;
+  - scanner stopped: held, imported after it was started again;
+  - path mapping deleted by hand: still nothing imported, because of the empty volume.
+  - a real Usenet film in the same hour: scanned clean and imported as before.
+- Everything from the test was removed. The 16 older torrents and their 195 files were left as they were; a read-only
+  scan of those files found nothing.
