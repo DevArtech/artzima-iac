@@ -139,7 +139,7 @@ mounted read-only. Actual NAS paths and source selections belong in private conf
 | `backups/paperless/` | the nightly `document_exporter` (static PV, `Retain`), an incremental mirror; `--delete` removes **only** files of documents deleted in Paperless, inside this folder |
 | `backrest/` | Backrest on the NAS (`make nas-backup`): config, data, cache, and `restore/` (its only writable restore target) |
 | `backups/vaultwarden/` | the Vaultwarden backup CronJob (static PV, `Retain`): encrypted dumps; it rotates **only its own** `vaultwarden-*.gpg` files |
-| `data/` | the static media PV (`Retain`), the `media-wiring` Job (folder tree, `.recycle/`), Sonarr/Radarr/qBittorrent, and `make media-adopt` (links under `data/media/`), the Downtify fallback (new files only under `data/media/music/`, never overwriting; its log/manifest in `data/downtify-fallback/`) |
+| `data/` | the static media PV (`Retain`), the `media-wiring` Job (folder tree, `.recycle/`), Sonarr/Radarr/qBittorrent, and `make media-adopt` (links under `data/media/`), the Downtify fallback (new files only under `data/media/music/`, never overwriting; its log/manifest in `data/downtify-fallback/`), torrent-scan (hardlinks in `data/torrents-scanned/`, infected torrents to `data/torrents/quarantine/`; [torrent-scan](docs/torrent-scan.md)) |
 
 The Jellyfin host mount of `data/` is **read-only**. This is enforced, not just documented:
 - `scripts/labdata.py` refuses any NAS sub-folder that is absolute, contains `..` or is empty.
@@ -148,7 +148,8 @@ The Jellyfin host mount of `data/` is **read-only**. This is enforced, not just 
 - `media-adopt.sh` refuses a data folder that resolves outside the root.
 - Nothing deletes on the NAS, with narrow exceptions inside its own folders: the Vaultwarden backup
   job rotates its old `vaultwarden-*.gpg` files, the Paperless exporter mirrors deletions into
-  `backups/paperless/`, and Paperless empties `consume/`. Deleting a PVC leaves a `Released` PV and its folder
+  `backups/paperless/`, Paperless empties `consume/`, and torrent-scan unlinks its own hardlinks in
+  `data/torrents-scanned/` (never the last name of a file). Deleting a PVC leaves a `Released` PV and its folder
   ([manual steps §11](docs/manual-steps.md#11-nas-volume-lifecycle)).
 
 ## Deployment workflow
@@ -248,7 +249,7 @@ flowchart LR
   wiring -. "APIs" .-> prowlarr & sonarr & radarr & lidarr & bazarr & qbt & sab & seerr
   sonarr & radarr & lidarr -- "Connect: refresh library" --> jellyfin["Jellyfin LXC (host01, GPU)"]
   seerr -- "auth + library" --> jellyfin
-  data[("NAS /volume1/Artzima/data<br/>torrents/{tv,movies,music} · usenet/… · media/{tv,movies,music}")]
+  data[("NAS /volume1/Artzima/data<br/>torrents/{tv,movies,music} · torrents-scanned/… · usenet/… · media/{tv,movies,music}")]
   qbt & sab & sonarr & radarr & bazarr -- "/data (one RWX volume:<br/>hardlinks, atomic moves)" --> data
   jellyfin -- "/data/media (read-only bind mount)" --> data
   jellyfin -- "/data/transcodes (read-write bind mount,<br/>scratch, cleared every 15 min)" --> data

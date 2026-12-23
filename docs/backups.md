@@ -135,6 +135,7 @@ doesn't; resolved alerts send a short note). HQ is on the tailnet only, so:
 | `BackupJobFailed` | a VolSync mover, retention or maintenance Job failed |
 | `PostgresWALArchivingStuck` | > 10 WAL files waiting for 30 min |
 | `RestoreTestFailed`, `RestoreTestMissed` | a monthly self-check failed / hasn't passed for 35 days |
+| `TorrentInfected`, `TorrentScanFailed`, `TorrentScanStuck`, `TorrentScanDown` | a torrent failed its virus scan / could not be scanned for 15 min / waits > 2 h / the scanner is down: nothing is imported ([torrent-scan](torrent-scan.md)) |
 | `FluxResourceNotReady` | a Flux Kustomization, HelmRelease or source not Ready for 15 min |
 | `CertificateExpiringSoon`, `CertificateNotReady` | < 14 days left / not Ready for 1 h |
 | `UPSOnBattery`, `UPSLowBattery`, `UPSExporterDown` | from NUT on host01 (`nut-exporter`) |

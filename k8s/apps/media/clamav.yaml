@@ -4,7 +4,8 @@
 # Client: SABnzbd's post-processing script k8s/apps/media/sabnzbd/clamav-scan.py
 # (fail closed: infected or clamd unreachable = job Failed, never imported; infected
 # job folders are moved to /data/usenet/quarantine). Design: docs/decisions.md
-# "Media stack" (malware protection).
+# "Media stack" (malware protection). Second client, same script: torrent-scan (torrent-scan.yaml),
+# the gate between qBittorrent and the arrs.
 #
 # Image: the official clamav/clamav, the variant WITH signatures baked in (rebuilt daily
 # upstream). Its /init needs root (chown, sed of the configs), so it is bypassed: the

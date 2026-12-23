@@ -602,8 +602,10 @@ Seerr/Overseerr mobile apps can't pass a browser Access login.
   with a `.txt` report next to it (nothing is deleted: check it, then delete it by hand). If
   clamd is down, jobs fail with `ClamAV: FAILED (fail closed)`; once `kubectl -n media get pods
   -l app.kubernetes.io/name=clamav` is ready again, *Retry* them in SABnzbd's history. Scan by
-  hand: `kubectl -n media exec deploy/sabnzbd -- /scripts/clamav-scan.py <folder>`. qBittorrent
-  only skips the dangerous file types (no scan hook, see decisions).
+  hand: `kubectl -n media exec deploy/sabnzbd -- /scripts/clamav-scan.py <folder>`.
+- **Malware finds (torrents):** qBittorrent never downloads the dangerous file types, and a finished
+  torrent is invisible to the arrs until ClamAV has passed all of it. What an alert means and what
+  to do: [torrent-scan](torrent-scan.md).
 - **Surfshark key:** generate a new pair (10.1 step 2), update Infisical, restart the qbittorrent pod,
   then delete the old key pair at Surfshark.
 - **Sonarr v5:** the home-operations Sonarr image moved to v5 pre-releases. This repo pins its last v4

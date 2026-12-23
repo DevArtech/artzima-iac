@@ -39,3 +39,19 @@ spec:
         - sourceLabels: [__meta_kubernetes_pod_phase]
           action: keep
           regex: Running
+---
+# torrent-scan (k8s/apps/media/torrent-scan.yaml): the virus-scan gate for torrents. Alerts:
+# alerts.yaml "artzima-malware".
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: torrent-scan
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [media]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: torrent-scan
+  podMetricsEndpoints:
+    - port: metrics

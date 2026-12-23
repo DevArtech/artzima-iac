@@ -351,10 +351,26 @@ same files. Steps: [manual steps §10](manual-steps.md#10-media-stack-arr--qbitt
   Failed, so the arrs never import it). Infected jobs are renamed into `/data/usenet/quarantine`,
   never deleted. Video/audio files with a matching container header send only their first
   32 MiB (a real MKV cannot run; streaming whole remuxes over NFS would take minutes); anything
-  else up to 512 MiB. **No ClamAV hook for qBittorrent:** its *run on torrent finished* program
-  runs asynchronously, while Sonarr/Radarr import as soon as the torrent is complete, so it
-  cannot hold an import (not fail closed); and the pod's DNS is gluetun's (no cluster names).
-  Torrents rely on layer 1.
+  else up to 512 MiB. **Torrents pass the same scan** (since 2026-12-22), through a gate instead of
+  a hook:
+  - **The arrs can't see qBittorrent's folder.** An empty read-only volume is mounted over
+    `/data/torrents` in the Sonarr, Radarr and Lidarr pods, and a remote path mapping (`wire.py`)
+    sends them to `/data/torrents-scanned`. Only `torrent-scan` (`k8s/apps/media/torrent-scan.yaml`)
+    puts anything there: hardlinks of a finished torrent, in one rename, after clamd called
+    **every** wanted file clean (same script, same size rules). Seeding continues from the original
+    path, and imports stay hardlinks.
+  - **Fail closed by construction.** Scanner down, clamd down, timeout, unreadable or changed file,
+    unknown state, mapping deleted by hand: in each case the path the arr looks for doesn't exist.
+    The arr keeps the grab in its queue (*import pending*, "No files found are eligible for
+    import") and tries again every minute; it does not blocklist, search again or delete.
+    Infected torrents are stopped and moved by qBittorrent into `/data/torrents/quarantine`.
+    Alerts, manual scan, false positives: [torrent-scan](torrent-scan.md).
+  - **Rejected: a parking category** that the scanner changes to the arr's when clean. The arrs grab
+    straight into the category they watch, so the scanner would race their one-minute poll, and with
+    the scanner down everything would be imported unscanned.
+  - **Rejected: scan, then call the arr's import API.** Completed-download handling is one switch
+    per app, not per client: turning it off for torrents turns it off for Usenet too.
+  - **Rejected: qBittorrent's *run on torrent finished*.** It runs asynchronously and holds nothing.
 - **qBittorrent only through Surfshark: gluetun as a sidecar.** One pod, one network
   namespace. gluetun owns the namespace's routes and iptables, and qBittorrent has no other way out.
   - **Kill-switch:** gluetun's firewall (default DROP) allows only the tunnel, the Talos pod and
@@ -453,9 +469,8 @@ same files. Steps: [manual steps §10](manual-steps.md#10-media-stack-arr--qbitt
   Prowlarr app only receives indexers with one of its tags and an untagged one receives all, so
   Sonarr and Radarr carry the tag `video` (as do NZBGeek and Internet Archive) and Lidarr none.
   Indexers added by hand without a tag therefore reach Lidarr only. Torrents download through
-  qBittorrent behind Surfshark into the `music` category. **ClamAV does not scan them** (see
-  *Malware protection* above): only the excluded file names apply. Scan imports by hand with
-  `kubectl -n media exec deploy/sabnzbd -- /scripts/clamav-scan.py <folder>` after a torrent grab.
+  qBittorrent behind Surfshark into the `music` category, and Lidarr sees them only after ClamAV
+  found them clean (see *Malware protection* above).
   **Internet Archive uses the Prowlarr app profile "Search only" (no RSS).** archive.org's
   empty-term "latest torrents" poll (sorted by publicdate, which the apps run every few minutes)
   intermittently times out; each timeout lengthens Prowlarr's back-off until it flags the indexer

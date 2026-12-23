@@ -46,6 +46,32 @@ spec:
           labels: { severity: warning }
           annotations:
             summary: "Restore test {{ $labels.namespace }}/{{ $labels.cronjob }} has not passed for 35 days"
+    # Torrents pass ClamAV before the arrs can import them (docs/torrent-scan.md). Whatever fires here,
+    # the torrent is NOT imported. No titles in the labels: the first 8 digits of the hash find it.
+    - name: artzima-malware
+      rules:
+        - alert: TorrentInfected
+          expr: artzima_torrent_scan_verdict{verdict="infected"} == 1
+          labels: { severity: critical }
+          annotations:
+            summary: "ClamAV: {{ $labels.signature }} in torrent {{ $labels.torrent }} ({{ $labels.category }}); not imported, quarantined"
+        - alert: TorrentScanFailed
+          expr: artzima_torrent_scan_verdict{verdict="error"} == 1
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Torrent {{ $labels.torrent }} ({{ $labels.category }}) not scanned, so not imported (kubectl -n media logs deploy/torrent-scan)"
+        - alert: TorrentScanStuck
+          expr: artzima_torrent_scan_pending_seconds > 7200
+          labels: { severity: warning }
+          annotations:
+            summary: "A finished torrent has waited over 2 h for its virus scan"
+        - alert: TorrentScanDown
+          expr: time() - artzima_torrent_scan_last_ok_timestamp_seconds > 900 or absent(artzima_torrent_scan_last_ok_timestamp_seconds)
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "torrent-scan is down or can't reach qBittorrent: no torrent is imported until it is back"
     - name: artzima-health
       rules:
         - alert: FluxResourceNotReady

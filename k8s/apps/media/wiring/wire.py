@@ -7,7 +7,8 @@ reads the current state first and only creates/updates what differs, so it is
 safe to run any number of times. API keys and passwords come from env (ESO
 Secrets from Infisical /k8s/media) and are never printed.
 
-  1. /data tree (TRaSH layout): torrents/{tv,movies,music}, usenet/{incomplete,complete/<cat>,quarantine},
+  1. /data tree (TRaSH layout): torrents/{tv,movies,music,quarantine},
+     torrents-scanned/{tv,movies,music} (what the arrs see of a torrent), usenet/{incomplete,complete/<cat>,quarantine},
      media/{tv,movies,music}
   1b. SABnzbd: folders /data/usenet/..., categories tv / movies / music, the Usenet server
      (Infisical /k8s/media/USENET_*, SSL, 20 connections, checked by SABnzbd's server test),
@@ -18,6 +19,8 @@ Secrets from Infisical /k8s/media) and are never printed.
      never write audio tags; Radarr: no folder renames), no chmod / file-date changes
      (adopted rips share their inode with the originals), recycle bin
      (/data/.recycle), qBittorrent + SABnzbd download clients (category tv / movies / music),
+     remote path mapping qBittorrent /data/torrents/ -> /data/torrents-scanned/ (malware
+     protection: only torrents that torrent-scan found clean exist there),
      Jellyfin "Connect" (library refresh on import)
   2b. existing rips: import unmapped folders of the root folders (only on an
      unambiguous match), tag `owned-rip`, profile "Owned rip" (no upgrades),
@@ -65,6 +68,9 @@ DANGEROUS_EXT = ("exe", "com", "scr", "bat", "cmd", "ps1", "psm1", "vbs", "vbe",
                  "application", "gadget", "appx", "msix", "iso", "img", "vhd", "vhdx")
 SAB_SCRIPT = "clamav-scan.py"  # layer 2: ClamAV scan of every finished job (sabnzbd/clamav-scan.py)
 SAB_SCRIPT_DIR = "/scripts"  # ConfigMap sabnzbd-scripts (sabnzbd.yaml)
+# The same for torrents: the arrs look for them in this tree, which only torrent-scan fills, with
+# links to files ClamAV called clean (torrent-scan.yaml). /data/torrents itself is masked in their pods.
+TORRENTS, TORRENTS_SCANNED = "torrents", "torrents-scanned"
 WAIT = int(os.environ.get("WAIT_SECONDS", "900"))
 # Per request. Generous: a root folder listing scans the NFS media tree, and an arr
 # that is still starting answers only once it is up.
@@ -254,6 +260,22 @@ def ensure_media_management(api: Api, kind: str, recycle_bin: str, recycle_days:
     }, f"media management (hardlinks, no chmod/file dates, recycle bin {recycle_bin}, {recycle_days} d)")
 
 
+def ensure_path_mapping(api: Api, host: str, remote: str, local: str) -> None:
+    """One remote path mapping: what download client `host` calls `remote` is `local` for the app."""
+    base = f"{api.prefix}/remotepathmapping"
+    remote, local = remote.rstrip("/") + "/", local.rstrip("/") + "/"
+    same = [m for m in api.get(base) or [] if m["host"].lower() == host.lower()
+            and m["remotePath"].rstrip("/") + "/" == remote]
+    if same and same[0]["localPath"].rstrip("/") + "/" == local:
+        log(f"ok   {api.name}: path mapping {remote} -> {local}")
+    elif same:
+        api.put(f"{base}/{same[0]['id']}", {**same[0], "localPath": local})
+        log(f"upd  {api.name}: path mapping {remote} -> {local}")
+    else:
+        api.post(base, {"host": host, "remotePath": remote, "localPath": local})
+        log(f"add  {api.name}: path mapping {remote} -> {local}")
+
+
 def ensure_no_rename(api: Api, kind: str) -> None:
     key = {"sonarr": "renameEpisodes", "radarr": "renameMovies", "lidarr": "renameTracks"}[kind]
     ensure_config(api, f"{api.prefix}/config/naming", {key: False}, f"naming ({key} off: files keep their names)")
@@ -304,7 +326,9 @@ def ensure_owned_profile(api: Api, name: str) -> int:
 def data_dirs(root: pathlib.Path) -> None:
     if not root.is_dir():
         raise RuntimeError(f"{root} is not mounted")
-    for sub in ("torrents/tv", "torrents/movies", "torrents/music", "media/tv", "media/movies", "media/music",
+    for sub in ("torrents/tv", "torrents/movies", "torrents/music",
+                "torrents/quarantine",  # infected torrents (torrent-scan/torrent_scan.py)
+                "torrents-scanned/tv", "torrents-scanned/movies", "torrents-scanned/music", "media/tv", "media/movies", "media/music",
                 "usenet/incomplete", "usenet/complete/tv", "usenet/complete/movies", "usenet/complete/music",
                 "usenet/quarantine",  # infected SABnzbd jobs (sabnzbd/clamav-scan.py)
                 ".recycle/sonarr", ".recycle/radarr", ".recycle/lidarr"):
@@ -314,7 +338,7 @@ def data_dirs(root: pathlib.Path) -> None:
             log(f"add  {d}")
         if d.stat().st_uid == os.getuid():
             d.chmod(0o2775)  # setgid: new files keep the media group
-    log(f"ok   {root}: torrents/{{tv,movies,music}} usenet/{{incomplete,complete/{{tv,movies,music}},quarantine}} "
+    log(f"ok   {root}: torrents/{{tv,movies,music,quarantine}} torrents-scanned/{{tv,movies,music}} usenet/{{incomplete,complete/{{tv,movies,music}},quarantine}} "
         "media/{tv,movies,music} .recycle/{sonarr,radarr,lidarr}")
 
 
@@ -332,6 +356,8 @@ def arr(api: Api, kind: str, cfg: dict) -> None:
         ensure_config(api, f"{api.prefix}/config/metadataprovider",
                       {"writeAudioTags": "no", "scrubAudioTags": False},
                       "metadata provider (never write/scrub audio tags)")
+    # Before the client: from its first download on, a torrent is only visible once it is scanned.
+    ensure_path_mapping(api, cfg["qbt_host"], f"{cfg['data']}/{TORRENTS}", f"{cfg['data']}/{TORRENTS_SCANNED}")
     qbt_fields = {
         "host": cfg["qbt_host"], "port": cfg["qbt_port"], "useSsl": False, "urlBase": "",
         "username": cfg["qbt_user"], "password": cfg["qbt_pass"],
@@ -1182,7 +1208,7 @@ def main() -> None:
         "password": env("USENET_PASSWORD"),
         # UsenetServer allows 20 SSL connections per account (more = "502 Maximum Connections Exceeded").
         "connections": int(env("USENET_CONNECTIONS", "20"))}, *jf_admin)
-    common = {"qbt_host": host["qbittorrent"], "qbt_port": port["qbittorrent"], "qbt_user": qbt_user,
+    common = {"data": data, "qbt_host": host["qbittorrent"], "qbt_port": port["qbittorrent"], "qbt_user": qbt_user,
               "qbt_pass": qbt_pass, "jf_host": jf_host, "jf_port": jf_port, "jf_key": jf_key,
               "recycle_days": recycle_days, "sab_host": host["sabnzbd"], "sab_port": port["sabnzbd"],
               "sab_key": keys["sabnzbd"]}

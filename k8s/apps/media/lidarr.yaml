@@ -133,6 +133,12 @@ spec:
         existingClaim: media-data
         globalMounts:
           - path: /data
+      torrents-mask: # empty, over /data/torrents: this app can't read a torrent that is not scanned yet
+        type: emptyDir # (it gets the scanned ones from /data/torrents-scanned, torrent-scan.yaml)
+        sizeLimit: 1Mi
+        globalMounts:
+          - path: /data/torrents
+            readOnly: true
       tmp:
         type: emptyDir
         globalMounts:

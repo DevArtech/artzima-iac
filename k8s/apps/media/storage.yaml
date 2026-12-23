@@ -4,6 +4,8 @@
 #
 #   NAS ${artnas_media_data_path}         -> /data in qBittorrent, Sonarr, Radarr, Bazarr
 #     torrents/{tv,movies}   qBittorrent downloads (categories tv / movies)
+#     torrents-scanned/      what the arrs see of torrents: hardlinks, only after ClamAV (torrent-scan.yaml);
+#                            torrents/ itself is masked by an empty volume in their pods
 #     media/{tv,movies}      the library (Sonarr/Radarr root folders; Jellyfin
 #                            mounts media/ read-only at /data/media in its LXC)
 #

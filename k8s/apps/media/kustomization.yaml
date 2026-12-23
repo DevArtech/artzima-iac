@@ -14,6 +14,7 @@ resources:
   - qbittorrent.yaml # + gluetun sidecar (Surfshark WireGuard)
   - sabnzbd.yaml # Usenet (TLS to the provider, no VPN)
   - clamav.yaml # clamd + freshclam: SABnzbd scans every finished job before import
+  - torrent-scan.yaml # the same scan for torrents: the arrs only see what passed it
   - database.yaml # CNPG Postgres: seerr-db (Seerr), arr-db (Sonarr, Radarr, Lidarr, Prowlarr)
   - seerr.yaml # the only public one (/apps.yaml)
   - flaresolverr.yaml # optional, suspended
@@ -46,6 +47,10 @@ configMapGenerator:
     namespace: media
     files:
       - sabnzbd/clamav-scan.py
+  - name: torrent-scan-scripts
+    namespace: media
+    files:
+      - torrent-scan/torrent_scan.py
   - name: downtify-scripts # guard sidecar (downtify pod) + the fallback CronJob
     namespace: media
     files:
