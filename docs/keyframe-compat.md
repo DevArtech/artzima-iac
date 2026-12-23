@@ -54,6 +54,8 @@ Per file, smallest first, one at a time:
    more and none is default. Until 2026-12-23 that turned on a default subtitle in the output, the verify
    rejected it, and the Job failed every night. The matroska muxer's `-default_mode` was not the cause
    (it is already `passthrough` in jellyfin-ffmpeg 8.1.3).
+   **mkv cover art** (an attachment that shows up as an `attached_pic` video stream) is extracted and
+   attached again: a plain stream copy would turn it into an ordinary video track, which the verify rejects.
 6. **Verify** before touching anything: duration within 2 s; the same video/audio/subtitle/attachment
    streams (codec, size, channels, language, **every disposition flag**: default, forced, hearing impaired…); the new video is h264 yuv420p; the **max
    gap in the same 5 windows is at most 2.2 s**.
@@ -189,7 +191,7 @@ on the NAS.
 ## Test
 
 `keyframe-compat.sh selftest` makes small synthetic clips under `/tmp` (mkv with AC3, subtitle, chapters
-and a font; mkv and mp4 with several subtitles and various default/forced flags; mp4; an already-regular file; hevc; a recent file; an old file; a folder with a failed file; a
+and a font; mkv and mp4 with several subtitles and various default/forced flags and cover art; mp4; an already-regular file; hevc; a recent file; an old file; a folder with a failed file; a
 folder with a backup) and checks plan (changes nothing), a forced verify failure (`.failed-kf`, original
 byte-identical, folder skipped until the `.failed-kf` is removed), a run with the `-disposition` options
 stripped (the verify must catch the changed default flag), every flag preserved, the fix of both containers, faststart, chapters and attachment kept, and a second run that

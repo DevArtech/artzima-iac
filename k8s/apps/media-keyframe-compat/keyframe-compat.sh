@@ -72,7 +72,7 @@ declare -A P
 probe() {
   local file=$1 pre=$2 out line key val
   out=$("$FFPROBE" -v error -of flat=s=. \
-    -show_entries "format=duration,format_name,size:stream=index,codec_type,codec_name,profile,channels,width,height,pix_fmt:stream_disposition:stream_tags=language,title:chapter=id" \
+    -show_entries "format=duration,format_name,size:stream=index,codec_type,codec_name,profile,channels,width,height,pix_fmt:stream_disposition:stream_tags=language,title,filename,mimetype:chapter=id" \
     -- "$file") || return 1
   while IFS= read -r line; do
     key=${line%%=*}
@@ -128,18 +128,46 @@ sig() {
   printf '%s' "$out"
 }
 
+# Matroska cover art is an ATTACHMENT in the file that ffprobe shows as a video stream (attached_pic).
+# ffmpeg -c copy would write it back as an ordinary video track, so it is extracted and re-attached.
+is_mkv_cover() { [[ ${P["${1}format.format_name"]:-} == *matroska* && $(sp "$1" "$2" disposition.attached_pic) == 1 ]]; }
+# cover_args FILE DIR PREFIX: extracts each cover into DIR; sets CMAP (drop it from -map) and CATT
+# (attach it again, after the other attachments, with its file name, type and title). Fails loudly.
+CMAP=() CATT=()
+cover_args() {
+  local f=$1 dir=$2 pre=$3 i nt=0 k val
+  CMAP=() CATT=()
+  for ((i = 0; i < ${P[${pre}n]}; i++)); do
+    if [[ $(sp "$pre" "$i" codec_type) == attachment ]]; then nt=$((nt + 1)); fi
+  done
+  for ((i = 0; i < ${P[${pre}n]}; i++)); do
+    is_mkv_cover "$pre" "$i" || continue
+    "$FFMPEG" -nostdin -v error -n -i "$f" -map "0:$i" -c copy -frames:v 1 -f image2 -update 1 "$dir/$i" || return 1
+    [[ -s $dir/$i ]] || return 1
+    CMAP+=(-map "-0:$i")
+    CATT+=(-attach "$dir/$i")
+    for k in filename mimetype title; do
+      val=$(sp "$pre" "$i" "tags.$k")
+      if [[ -n $val ]]; then CATT+=("-metadata:s:t:$nt" "$k=$val"); fi
+    done
+    nt=$((nt + 1))
+  done
+}
 # disposition_args PREFIX: sets DARGS to one -disposition option per video, audio and subtitle stream,
 # giving it the default flag it has in the original (the other flags are copied by ffmpeg). Needed: with
 # NO -disposition option, ffmpeg itself marks the first stream of a type as default when there are two or
 # more and none is default. (The matroska muxer's -default_mode is already "passthrough"; not the cause.)
-# Numbers are per type: -map keeps the order within a type (attachments go last, data is dropped).
+# Numbers are per type: -map keeps the order within a type (attachments go last, data is dropped, mkv
+# cover art is re-attached and gets no option).
 DARGS=()
 disposition_args() {
   local i t v=0 a=0 s=0 n flag
   DARGS=()
   for ((i = 0; i < ${P[${1}n]}; i++)); do
     case $(sp "$1" "$i" codec_type) in
-      video) t=v n=$v; v=$((v + 1)) ;;
+      video)
+        if is_mkv_cover "$1" "$i"; then continue; fi
+        t=v n=$v; v=$((v + 1)) ;;
       audio) t=a n=$a; a=$((a + 1)) ;;
       subtitle) t=s n=$s; s=$((s + 1)) ;;
       *) continue ;;
@@ -328,17 +356,24 @@ process() { # file size oldgap; sets RESULT=ok|failed (called without ||, so set
   fi
 
   local a=(-nostdin -hide_banner -nostats -loglevel warning -n -i "$f")
-  local v=$VREL vi
+  local v=$VREL vi cdir
+  cdir=$(mktemp -d)
+  if ! cover_args "$f" "$cdir" o.; then
+    rm -rf -- "$cdir"
+    fail_file "$f" "$tmp" "could not extract the cover art"
+    return 0
+  fi
+  if [[ $ext == mkv ]]; then v=0; fi # covers are not mapped there, and there is one real video stream
   # Order: every stream except attachments (same order), then attachments (Matroska refuses an
   # attachment stream before other streams). Everything is copied except the one real video stream.
   a+=(-map 0 -map -0:t)
   if ((CHTRACKS > 0)); then a+=(-map -0:d); fi
-  a+=(-map "0:t?" -c:a copy -c:s copy -c:t copy "-c:v:$v" libx264 "-preset:v:$v" veryfast "-crf:v:$v" "$X264_CRF"
+  a+=("${CMAP[@]}" -map "0:t?" "${CATT[@]}" -c:a copy -c:s copy -c:t copy "-c:v:$v" libx264 "-preset:v:$v" veryfast "-crf:v:$v" "$X264_CRF"
     "-profile:v:$v" high "-pix_fmt:v:$v" yuv420p "-sc_threshold:v:$v" 0 "-threads:v:$v" "$THREADS"
     "-force_key_frames:v:$v" "expr:gte(t,n_forced*$KF_INTERVAL)" "-fps_mode:v:$v" passthrough
     -map_metadata 0 -map_chapters 0 -max_muxing_queue_size 4096)
   for ((vi = 0; vi < NVIDEO; vi++)); do # cover art streams (mp4) are copied
-    if ((vi != v)); then a+=("-c:v:$vi" copy); fi
+    if ((vi != v)) && [[ $ext != mkv ]]; then a+=("-c:v:$vi" copy); fi
   done
   local tag
   for tag in BPS NUMBER_OF_BYTES NUMBER_OF_FRAMES DURATION _STATISTICS_TAGS _STATISTICS_WRITING_APP _STATISTICS_WRITING_DATE_UTC; do
@@ -357,6 +392,7 @@ process() { # file size oldgap; sets RESULT=ok|failed (called without ||, so set
   FF_PID=$!
   wait "$FF_PID" || rc=$?
   FF_PID=""
+  rm -rf -- "$cdir" # our own mktemp folder under /tmp
   if ((rc != 0)); then fail_file "$f" "$tmp" "ffmpeg exit $rc while building"; return 0; fi
 
   verify "$f" "$tmp" "${P[o.format.duration]}"
@@ -506,20 +542,22 @@ selftest() {
   touch -d '10 days ago' "$w/m/I/I.mkv.orig-audio"; touch -d '1 hour ago' "$w/m/I/I.mkv"
   # J: mkv, 3 subtitles, none default, one forced (ffmpeg alone would mark the first as default).
   # K: mkv, 2 subtitles, the second is the default.  L: mp4, 2 subtitles, the second is the default.
+  "$FFMPEG" -v error -f lavfi -i color=red:size=64x36 -frames:v 1 "$w/cover.jpg"
   local two=(-i "$w/sub.srt" -i "$w/sub.srt" -map 0:v -map 1:a -map 2:s -map 3:s)
   "$FFMPEG" -v error "${src[@]}" -i "$w/sub.srt" -i "$w/sub.srt" -i "$w/sub.srt" -map 0:v -map 1:a -map 2:s -map 3:s -map 4:s "${g10[@]}" -c:a ac3 -c:s srt \
-    -disposition:s:0 -default -disposition:s:1 forced -disposition:s:2 hearing_impaired "$w/m/J/J.mkv"
+    -disposition:s:0 -default -disposition:s:1 forced -disposition:s:2 hearing_impaired \
+    -attach "$w/cover.jpg" -metadata:s:t:0 mimetype=image/jpeg -metadata:s:t:0 filename=cover.jpg "$w/m/J/J.mkv"
   "$FFMPEG" -v error "${src[@]}" "${two[@]}" "${g10[@]}" -c:a ac3 -c:s srt \
     -disposition:s:0 -default -disposition:s:1 default "$w/m/K/K.mkv"
   "$FFMPEG" -v error "${src[@]}" "${two[@]}" "${g10[@]}" -c:a aac -c:s mov_text \
     -disposition:s:0 -default -disposition:s:1 default "$w/m/L/L.mp4"
-  flags() { # file: default and forced and hearing_impaired of every video/audio/subtitle stream
-    "$FFPROBE" -v error -show_entries stream=codec_type:stream_disposition=default,forced,hearing_impaired -of csv=p=0 "$1" |
+  flags() { # file: default, forced, hearing_impaired, attached_pic of every video/audio/subtitle stream
+    "$FFPROBE" -v error -show_entries stream=codec_type:stream_disposition=default,forced,hearing_impaired,attached_pic -of csv=p=0 "$1" |
       grep -E '^(video|audio|subtitle)' | tr '\n' ' '
   }
   local jf kf lf
   jf=$(flags "$w/m/J/J.mkv") kf=$(flags "$w/m/K/K.mkv") lf=$(flags "$w/m/L/L.mp4")
-  [[ $jf == *"subtitle,0,0,0 subtitle,0,1,0 subtitle,0,0,1 " && $kf == *"subtitle,0,0,0 subtitle,1,0,0 " && $lf == *"subtitle,0,0,0 subtitle,1,0,0 " ]] ||
+  [[ $jf == *"subtitle,0,0,0,0 subtitle,0,1,0,0 subtitle,0,0,1,0 video,0,0,0,1 " && $kf == *"subtitle,0,0,0,0 subtitle,1,0,0,0 " && $lf == *"subtitle,0,0,0,0 subtitle,1,0,0,0 " ]] ||
     { echo "selftest: fixtures wrong: J=$jf K=$kf L=$lf"; ok=0; }
   touch -d '1 hour ago' "$w"/m/J/J.mkv "$w"/m/K/K.mkv "$w"/m/L/L.mp4
   touch -d '1 hour ago' "$w"/m/A/A.mkv "$w"/m/B/B.mp4 "$w"/m/C/C.mkv "$w"/m/D/D.mkv "$w"/m/G/G.mkv "$w"/m/H/H.mkv
@@ -572,6 +610,8 @@ selftest() {
   done
   [[ $(flags "$w/m/J/J.mkv") == "$jf" && $(flags "$w/m/K/K.mkv") == "$kf" && $(flags "$w/m/L/L.mp4") == "$lf" ]] ||
     { echo "selftest: dispositions changed: J=$(flags "$w/m/J/J.mkv") K=$(flags "$w/m/K/K.mkv") L=$(flags "$w/m/L/L.mp4")"; ok=0; }
+  [[ $("$FFPROBE" -v error -select_streams v:1 -show_entries stream_tags=filename,mimetype -of csv=p=0 "$w/m/J/J.mkv") == cover.jpg,image/jpeg ]] ||
+    { echo "selftest: cover art name or type lost"; ok=0; }
   for f in A/A.mkv B/B.mp4 J/J.mkv K/K.mkv L/L.mp4; do
     echo "== $f"
     "$FFPROBE" -v error -show_entries stream=index,codec_type,codec_name,channels:stream_disposition=default:stream_tags=language -of compact=p=0 "$w/m/$f"
