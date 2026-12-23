@@ -72,7 +72,7 @@ declare -A P
 probe() {
   local file=$1 pre=$2 out line key val
   out=$("$FFPROBE" -v error -of flat=s=. \
-    -show_entries "format=duration,format_name,size:stream=index,codec_type,codec_name,profile,channels,width,height,pix_fmt:stream_disposition=default,attached_pic:stream_tags=language,title:chapter=id" \
+    -show_entries "format=duration,format_name,size:stream=index,codec_type,codec_name,profile,channels,width,height,pix_fmt:stream_disposition:stream_tags=language,title:chapter=id" \
     -- "$file") || return 1
   while IFS= read -r line; do
     key=${line%%=*}
@@ -103,19 +103,50 @@ main_video() {
   done
   return 0
 }
+# disp PREFIX INDEX: every disposition flag that is set on the stream ("default+forced"), "-" if none.
+DISPOSITIONS="default dub original comment lyrics karaoke forced hearing_impaired visual_impaired clean_effects
+  attached_pic timed_thumbnails non_diegetic captions descriptions metadata dependent still_image multilayer"
+disp() {
+  local d out=""
+  for d in $DISPOSITIONS; do
+    if [[ $(sp "$1" "$2" "disposition.$d") == 1 ]]; then out+="${out:++}$d"; fi
+  done
+  printf '%s' "${out:--}"
+}
 # sig PREFIX TYPE: one line per stream of that type, to compare before/after.
 sig() {
   local i out=""
   for ((i = 0; i < ${P[${1}n]}; i++)); do
     [[ $(sp "$1" "$i" codec_type) == "$2" ]] || continue
     case $2 in
-      video) out+="$(sp "$1" "$i" codec_name):$(sp "$1" "$i" width)x$(sp "$1" "$i" height):$(sp "$1" "$i" disposition.attached_pic);" ;;
-      audio) out+="$(sp "$1" "$i" codec_name):$(sp "$1" "$i" channels):$(sp "$1" "$i" tags.language):$(sp "$1" "$i" disposition.default);" ;;
-      subtitle) out+="$(sp "$1" "$i" codec_name):$(sp "$1" "$i" tags.language):$(sp "$1" "$i" disposition.default);" ;;
+      video) out+="$(sp "$1" "$i" codec_name):$(sp "$1" "$i" width)x$(sp "$1" "$i" height):$(disp "$1" "$i");" ;;
+      audio) out+="$(sp "$1" "$i" codec_name):$(sp "$1" "$i" channels):$(sp "$1" "$i" tags.language):$(disp "$1" "$i");" ;;
+      subtitle) out+="$(sp "$1" "$i" codec_name):$(sp "$1" "$i" tags.language):$(disp "$1" "$i");" ;;
       *) out+="$(sp "$1" "$i" codec_name);" ;;
     esac
   done
   printf '%s' "$out"
+}
+
+# disposition_args PREFIX: sets DARGS to one -disposition option per video, audio and subtitle stream,
+# giving it the default flag it has in the original (the other flags are copied by ffmpeg). Needed: with
+# NO -disposition option, ffmpeg itself marks the first stream of a type as default when there are two or
+# more and none is default. (The matroska muxer's -default_mode is already "passthrough"; not the cause.)
+# Numbers are per type: -map keeps the order within a type (attachments go last, data is dropped).
+DARGS=()
+disposition_args() {
+  local i t v=0 a=0 s=0 n flag
+  DARGS=()
+  for ((i = 0; i < ${P[${1}n]}; i++)); do
+    case $(sp "$1" "$i" codec_type) in
+      video) t=v n=$v; v=$((v + 1)) ;;
+      audio) t=a n=$a; a=$((a + 1)) ;;
+      subtitle) t=s n=$s; s=$((s + 1)) ;;
+      *) continue ;;
+    esac
+    if [[ $(sp "$1" "$i" disposition.default) == 1 ]]; then flag=+default; else flag=-default; fi
+    DARGS+=("-disposition:$t:$n" "$flag")
+  done
 }
 
 # classify FILE: sets CLASS (CANDIDATE|SKIP-*) REASON VABS VREL DUR VCODEC. Probes into prefix o.
@@ -313,6 +344,8 @@ process() { # file size oldgap; sets RESULT=ok|failed (called without ||, so set
   for tag in BPS NUMBER_OF_BYTES NUMBER_OF_FRAMES DURATION _STATISTICS_TAGS _STATISTICS_WRITING_APP _STATISTICS_WRITING_DATE_UTC; do
     a+=("-metadata:s:v:$v" "$tag=" "-metadata:s:v:$v" "$tag-eng=")
   done
+  disposition_args o.
+  a+=("${DARGS[@]}")
   if [[ $ext == mkv ]]; then a+=(-f matroska); else a+=(-movflags +faststart -f mp4); fi
   a+=("$tmp")
 
@@ -449,7 +482,7 @@ run() {
 selftest() {
   local w ok=1 rc f
   w=$(mktemp -d)
-  mkdir -p "$w/m/A" "$w/m/B" "$w/m/C" "$w/m/D" "$w/m/E" "$w/m/F" "$w/m/G" "$w/m/H" "$w/m/I"
+  mkdir -p "$w/m/A" "$w/m/B" "$w/m/C" "$w/m/D" "$w/m/E" "$w/m/F" "$w/m/G" "$w/m/H" "$w/m/I" "$w/m/J" "$w/m/K" "$w/m/L"
   local g10=(-c:v libx264 -preset ultrafast -g 240 -keyint_min 240 -sc_threshold 0 -pix_fmt yuv420p) # 10 s at 24 fps
   local src=(-f lavfi -i "testsrc2=size=320x180:rate=24:duration=60" -f lavfi -i "sine=frequency=440:duration=60:sample_rate=48000")
   printf '1\n00:00:01,000 --> 00:00:03,000\nhello\n' >"$w/sub.srt"
@@ -471,6 +504,24 @@ selftest() {
   # I: old film that media-audio-compat converted (fresh file, old .orig-audio) -> still "old"
   cp "$w/m/A/A.mkv" "$w/m/I/I.mkv"; cp "$w/m/A/A.mkv" "$w/m/I/I.mkv.orig-audio"
   touch -d '10 days ago' "$w/m/I/I.mkv.orig-audio"; touch -d '1 hour ago' "$w/m/I/I.mkv"
+  # J: mkv, 3 subtitles, none default, one forced (ffmpeg alone would mark the first as default).
+  # K: mkv, 2 subtitles, the second is the default.  L: mp4, 2 subtitles, the second is the default.
+  local two=(-i "$w/sub.srt" -i "$w/sub.srt" -map 0:v -map 1:a -map 2:s -map 3:s)
+  "$FFMPEG" -v error "${src[@]}" -i "$w/sub.srt" -i "$w/sub.srt" -i "$w/sub.srt" -map 0:v -map 1:a -map 2:s -map 3:s -map 4:s "${g10[@]}" -c:a ac3 -c:s srt \
+    -disposition:s:0 -default -disposition:s:1 forced -disposition:s:2 hearing_impaired "$w/m/J/J.mkv"
+  "$FFMPEG" -v error "${src[@]}" "${two[@]}" "${g10[@]}" -c:a ac3 -c:s srt \
+    -disposition:s:0 -default -disposition:s:1 default "$w/m/K/K.mkv"
+  "$FFMPEG" -v error "${src[@]}" "${two[@]}" "${g10[@]}" -c:a aac -c:s mov_text \
+    -disposition:s:0 -default -disposition:s:1 default "$w/m/L/L.mp4"
+  flags() { # file: default and forced and hearing_impaired of every video/audio/subtitle stream
+    "$FFPROBE" -v error -show_entries stream=codec_type:stream_disposition=default,forced,hearing_impaired -of csv=p=0 "$1" |
+      grep -E '^(video|audio|subtitle)' | tr '\n' ' '
+  }
+  local jf kf lf
+  jf=$(flags "$w/m/J/J.mkv") kf=$(flags "$w/m/K/K.mkv") lf=$(flags "$w/m/L/L.mp4")
+  [[ $jf == *"subtitle,0,0,0 subtitle,0,1,0 subtitle,0,0,1 " && $kf == *"subtitle,0,0,0 subtitle,1,0,0 " && $lf == *"subtitle,0,0,0 subtitle,1,0,0 " ]] ||
+    { echo "selftest: fixtures wrong: J=$jf K=$kf L=$lf"; ok=0; }
+  touch -d '1 hour ago' "$w"/m/J/J.mkv "$w"/m/K/K.mkv "$w"/m/L/L.mp4
   touch -d '1 hour ago' "$w"/m/A/A.mkv "$w"/m/B/B.mp4 "$w"/m/C/C.mkv "$w"/m/D/D.mkv "$w"/m/G/G.mkv "$w"/m/H/H.mkv
   touch -d '10 days ago' "$w/m/F/F.mkv"
   NEWER_THAN=$(date -d '2 days ago' +%FT%T%:z)
@@ -496,19 +547,32 @@ selftest() {
   rc=0; KF_VERIFY_GAP=0.5 ONLY_FILE="$w/m/A/A.mkv" bash "$0" apply || rc=$?
   [[ $rc == 1 ]] || { echo "selftest: forced failure exited $rc, expected 1"; ok=0; }
   [[ -e $w/m/A/A.failed-kf && ! -e $w/m/A/A.mkv.orig-video && $(sha256sum "$w/m/A/A.mkv") == "$sum" ]] || { echo "selftest: failure handling wrong"; ok=0; }
-  echo "== folder A is now skipped"
-  bash "$0" plan | grep -q 'SKIP-FOLDER-BUSY' || true
+  echo "== folder A is now skipped, until its .failed-kf is removed (the apply below retries it)"
+  bash "$0" plan >"$w/busy.log" 2>&1
+  grep -q "SKIP-FOLDER-BUSY.*$w/m/A/A.mkv" "$w/busy.log" || { echo "selftest: folder with a .failed-kf not skipped"; ok=0; }
+  echo "== without the -disposition options the verify must FAIL on J (a changed default flag is a real change)"
+  # shellcheck disable=SC2016
+  printf '#!/usr/bin/env bash\na=()\nwhile (($#)); do if [[ $1 == -disposition:* ]]; then shift 2; else a+=("$1"); shift; fi; done\nexec "%s" "${a[@]}"\n' "$FFMPEG" >"$w/ffmpeg-nodisp"
+  chmod +x "$w/ffmpeg-nodisp"
+  sum=$(sha256sum "$w/m/J/J.mkv")
+  rc=0; FFMPEG="$w/ffmpeg-nodisp" ONLY_FILE="$w/m/J/J.mkv" bash "$0" apply >"$w/nodisp.log" 2>&1 || rc=$?
+  cat "$w/nodisp.log"
+  [[ $rc == 1 ]] && grep -q 'verify: subtitle streams differ' "$w/nodisp.log" || { echo "selftest: changed default flag not caught"; ok=0; }
+  [[ -e $w/m/J/J.failed-kf && ! -e $w/m/J/J.mkv.orig-video && $(sha256sum "$w/m/J/J.mkv") == "$sum" ]] || { echo "selftest: J failure handling wrong"; ok=0; }
+  rm -f "$w/m/J/J.failed-kf"
   rm -f "$w/m/A/A.failed-kf"
   echo "== apply everything"
   rc=0; bash "$0" apply || rc=$?
   [[ $rc == 0 ]] || { echo "selftest: apply exited $rc"; ok=0; }
-  for f in A/A.mkv B/B.mp4; do
+  for f in A/A.mkv B/B.mp4 J/J.mkv K/K.mkv L/L.mp4; do
     [[ -e "$w/m/$f.orig-video" ]] || { echo "selftest: no backup for $f"; ok=0; }
   done
   for f in C/C.mkv D/D.mkv E/E.mkv F/F.mkv G/G.mkv H/H.mkv; do
     [[ ! -e "$w/m/$f.orig-video" || $f == H/H.mkv ]] || { echo "selftest: $f must not be touched"; ok=0; }
   done
-  for f in A/A.mkv B/B.mp4; do
+  [[ $(flags "$w/m/J/J.mkv") == "$jf" && $(flags "$w/m/K/K.mkv") == "$kf" && $(flags "$w/m/L/L.mp4") == "$lf" ]] ||
+    { echo "selftest: dispositions changed: J=$(flags "$w/m/J/J.mkv") K=$(flags "$w/m/K/K.mkv") L=$(flags "$w/m/L/L.mp4")"; ok=0; }
+  for f in A/A.mkv B/B.mp4 J/J.mkv K/K.mkv L/L.mp4; do
     echo "== $f"
     "$FFPROBE" -v error -show_entries stream=index,codec_type,codec_name,channels:stream_disposition=default:stream_tags=language -of compact=p=0 "$w/m/$f"
   done
@@ -516,11 +580,11 @@ selftest() {
   [[ $("$FFPROBE" -v error -show_chapters -of csv=p=0 "$w/m/A/A.mkv" | wc -l) == 2 ]] || { echo "selftest: chapters lost"; ok=0; }
   [[ $("$FFPROBE" -v error -select_streams t -show_entries stream=codec_name -of csv=p=0 "$w/m/A/A.mkv") == ttf ]] || { echo "selftest: attachment lost"; ok=0; }
   [[ $(grep -abo -e moov -e mdat "$w/m/B/B.mp4" | head -1 | cut -d: -f2) == moov ]] || { echo "selftest: mp4 is not faststart"; ok=0; }
-  touch -d '1 hour ago' "$w/m/A/A.mkv" "$w/m/B/B.mp4"
+  touch -d '1 hour ago' "$w/m/A/A.mkv" "$w/m/B/B.mp4" "$w/m/J/J.mkv" "$w/m/K/K.mkv" "$w/m/L/L.mp4"
   echo "== second apply: nothing left to do"
   bash "$0" apply 2>&1 | tee "$w/second.log"
   grep -q 'converted=0 ' "$w/second.log" || { echo "selftest: second run did something"; ok=0; }
-  [[ $(grep -c '"result":"done"' "$w/state/ledger.jsonl") == 2 ]] || { echo "selftest: ledger"; ok=0; }
+  [[ $(grep -c '"result":"done"' "$w/state/ledger.jsonl") == 5 ]] || { echo "selftest: ledger"; ok=0; }
   cat "$w/state/ledger.jsonl"
   if ((ok)); then echo "SELFTEST PASSED"; else echo "SELFTEST FAILED"; exit 1; fi
 }

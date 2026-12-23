@@ -47,9 +47,15 @@ Per file, smallest first, one at a time:
    frame timing left as is. **All audio, subtitle and attachment streams are copied untouched**, chapters
    and metadata kept, same container (mkv stays mkv; mp4 stays mp4 with `-movflags +faststart`). Output
    `<stem>.tmp-kf.<ext>` beside the original, `ffmpeg -n` (never overwrites). Files with other stream types
-   (data, timecode…) are listed `SKIP-ODD-STREAMS`, never half-copied.
+   (data, timecode…) are listed `SKIP-ODD-STREAMS`, never half-copied. Every video, audio and subtitle
+   stream gets an explicit `-disposition:<type>:<n> +default|-default` copied from the original (the other
+   flags, such as forced or hearing impaired, are copied by ffmpeg). **Why:** with no `-disposition` option
+   at all, the `ffmpeg` program itself marks the first stream of a type as default when there are two or
+   more and none is default. Until 2026-12-23 that turned on a default subtitle in the output, the verify
+   rejected it, and the Job failed every night. The matroska muxer's `-default_mode` was not the cause
+   (it is already `passthrough` in jellyfin-ffmpeg 8.1.3).
 6. **Verify** before touching anything: duration within 2 s; the same video/audio/subtitle/attachment
-   streams (codec, size, channels, language, default flag); the new video is h264 yuv420p; the **max
+   streams (codec, size, channels, language, **every disposition flag**: default, forced, hearing impaired…); the new video is h264 yuv420p; the **max
    gap in the same 5 windows is at most 2.2 s**.
 7. **Swap by rename, never delete:** original → `<file>.orig-video` (refused if that name exists), then
    the new file → the original name. If the second rename fails, the first is undone at once and the failure
@@ -58,7 +64,8 @@ Per file, smallest first, one at a time:
 **If anything fails** (ffmpeg error, a verify check, the original changed while encoding): the output is
 renamed `<stem>.failed-kf` (not a video extension, Jellyfin ignores it), the original is untouched, the
 failure goes to the ledger, the run **goes on with the other folders**, and the Job **ends Failed** so
-you see it. That folder is skipped on the next nights until you look and delete the `.failed-kf`. There
+you see it. That folder is skipped on the next nights until you look and delete the `.failed-kf`; the skip
+is only the presence of that file (the ledger is not consulted), so the next run then tries again. There
 is no fallback encoder and no silent skipping.
 
 Jellyfin is **not** asked to rescan (no API key here by design); it sees the new file at its next scheduled
@@ -154,6 +161,9 @@ delete what you no longer need.
 - **Roku/Jellyfin only:** it fixes one HLS problem for this client. Re-encoded video is a new generation
   (CRF 18 veryfast: file size usually shrinks a little, quality is not bit-identical; 10-bit or HDR h264 is
   converted to 8-bit yuv420p). Other clients do not need it.
+- mp4/m4v only: ffmpeg's mp4 writer always enables one track of each type. A source with **no** default
+  audio or **no** default subtitle track cannot be reproduced; the verify then fails (loudly). None of the
+  library's mp4 films was like that on 2026-12-23. Put such a folder in the exclude list.
 - h264 in mkv/mp4/m4v only; one real video stream; no data streams; films only (not TV).
 - Detection samples 5 windows (about 10 minutes of a 2-hour film): a file that is regular in those
   windows but not elsewhere is not caught; the verify uses the same windows.
@@ -179,9 +189,10 @@ on the NAS.
 ## Test
 
 `keyframe-compat.sh selftest` makes small synthetic clips under `/tmp` (mkv with AC3, subtitle, chapters
-and a font; mp4; an already-regular file; hevc; a recent file; an old file; a folder with a failed file; a
+and a font; mkv and mp4 with several subtitles and various default/forced flags; mp4; an already-regular file; hevc; a recent file; an old file; a folder with a failed file; a
 folder with a backup) and checks plan (changes nothing), a forced verify failure (`.failed-kf`, original
-byte-identical), the fix of both containers, faststart, chapters and attachment kept, and a second run that
+byte-identical, folder skipped until the `.failed-kf` is removed), a run with the `-disposition` options
+stripped (the verify must catch the changed default flag), every flag preserved, the fix of both containers, faststart, chapters and attachment kept, and a second run that
 does nothing. It needs the image, not the library:
 
 ```sh
