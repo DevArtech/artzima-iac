@@ -44,8 +44,10 @@ The last line is the result: `ClamAV: clean`, `INFECTED` or `FAILED`.
 
 1. In the arr: *Activity → Queue → remove*, tick **blocklist**, so it looks for another release. **Remove from
    download client** also deletes the quarantined files; leave it off to keep them.
-2. To end the alert, remove the torrent in qBittorrent. The files and the report stay in
-   `data/torrents/quarantine/` if you don't tick *delete files*.
+2. To end the alert, remove the torrent in qBittorrent (the alert clears about an hour later). The files and
+   the report stay in `data/torrents/quarantine/` if you don't tick *delete files*.
+
+Unlike Usenet, an infected torrent is not blocklisted or searched again by itself: it waits for you.
 
 **False positive?** Wait for new signatures (every 6 h) and add the tag `rescan`. If it is clean now, the arr
 imports it from where it is; start it again in qBittorrent to seed. There is no switch to skip the scan.
@@ -70,7 +72,12 @@ imports it from where it is; start it again in qBittorrent to seed. There is no 
 
 ## Roll back
 
-`git revert` the commit "media: torrents must pass ClamAV before import", push, and wait for Flux. That removes the scanner and
-the empty volume, but not the path mapping, so the arrs would still look in `torrents-scanned`: delete
-the mapping in each arr (*Settings → Download Clients → Remote Path Mappings*). Torrents are then imported
-**unscanned** again. `data/torrents-scanned/` holds only hardlinks and can be deleted afterwards.
+1. **First** remove every torrent tagged `scan-infected` or `scan-error` from qBittorrent (leave *delete files*
+   off to keep the files). The arrs still want them, and without the gate they would import them,
+   from the quarantine folder too.
+2. `git revert` the commit "media: torrents must pass ClamAV before import", push, and wait for Flux. That removes
+   the scanner and the empty volume, but not the path mapping, so the arrs still look in `torrents-scanned`.
+3. Delete the mapping in each arr (*Settings → Download Clients → Remote Path Mappings*). From here on torrents
+   are imported **unscanned**.
+4. `data/torrents-scanned/` can be deleted once `find data/torrents-scanned -type f -links 1` lists nothing
+   (all of it is hardlinks then).
