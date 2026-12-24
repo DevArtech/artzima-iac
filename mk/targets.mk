@@ -268,6 +268,7 @@ lint-python: ## Byte-compile the Python helpers + render check
 	$(PY) -m py_compile ansible/roles/jellyfin_setup/files/jellyfin-subtitle-warm.py
 	$(PY) -I ansible/roles/jellyfin_setup/files/test_jellyfin_subtitle_warm.py # subtitle warm: selection, cutoff, idempotence, every failure path (fake Jellyfin)
 	$(PY) -I k8s/apps/budgeteer/test_wall.py # Budgeteer egress wall: public IPv4 only, 443/993 only
+	$(PY) -I k8s/apps/media-series-sort/test_series_sort.py # series sort titles: order, ties, idempotence, hand-set names kept, loud failures
 lint-ansible: ## syntax-check every playbook + ansible-lint (production profile)
 	cd ansible && for p in playbooks/*.yml; do ansible-playbook --syntax-check $$p >/dev/null || exit 1; echo "syntax ok: $$p"; done
 	cd ansible && ansible-lint

@@ -1189,3 +1189,13 @@ a 5 GiB G1 heap fits the shared Talos nodes and preserves the usual Paper plugin
 Keep admission on the tailnet with online-mode authentication and an initially empty whitelist.
 Use the retained NFS class available in the lab and make a coordinated RCON backup before
 uploading each new archive to B2. [Minecraft operations and recovery](minecraft.md).
+
+## Film series sort by release year through ForcedSortName (2026-12-24)
+
+- **Decision (operator):** films of a series are listed by release year, not alphabetically.
+- **How:** Jellyfin's ForcedSortName `<series> <year> <title>`, series membership from Radarr's TMDb
+  collection, only for 2 or more films in the library; a nightly CronJob keeps it so.
+- **Not collections:** a BoxSet is a separate tab in web and Roku; it does not reorder the Movies grid.
+- **Not locked:** Jellyfin has no lock for the sort title; the nightly run repairs it.
+- **Gaps:** links TMDb does not make are not invented; the operator can add them (`ASSIGN`).
+- **Undo:** [series-sort](series-sort.md#undo).

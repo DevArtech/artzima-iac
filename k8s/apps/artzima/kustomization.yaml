@@ -8,6 +8,7 @@ resources:
   - ../media
   - ../media-audio-compat # AC3 tracks for Roku-unplayable audio; CronJob suspended (docs/audio-compat.md)
   - ../media-keyframe-compat # 2 s keyframes for new films (Roku); nightly 03:00, enabled (docs/keyframe-compat.md)
+  - ../media-series-sort # series films sort together by release year; nightly 04:45 (docs/series-sort.md)
   - ../recs # recommendations (namespace media, cluster-internal only)
   - ../vaultwarden
   - ../paperless

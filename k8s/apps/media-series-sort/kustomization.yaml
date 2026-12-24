@@ -1,0 +1,19 @@
+# media-series-sort: films of one series sort together in release order in Jellyfin (ForcedSortName,
+# from Radarr's TMDb collections). One CronJob, nightly 04:45. docs/series-sort.md. Remove: see
+# "Undo" there FIRST, then drop this folder and its line in ../artzima/kustomization.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: media
+resources:
+  - cronjob.yaml
+generatorOptions:
+  labels:
+    app.kubernetes.io/name: media-series-sort
+configMapGenerator:
+  # Name gets a content hash: the CronJob always runs the script of its own commit.
+  - name: media-series-sort-script
+    files:
+      - series_sort.py
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

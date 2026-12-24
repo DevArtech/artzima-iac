@@ -1,0 +1,119 @@
+---
+# Knobs (docs/series-sort.md). Read at the start of every run.
+#   ENABLED              anything but "true" = the run does nothing
+#   MODE                 "apply", or "dry-run" = only print what would change
+#   EXCLUDE_COLLECTIONS  TMDb collection ids to ignore, space-separated
+#   ASSIGN               JSON {"<film TMDb id>": "<series name>"}; "" = keep that film out
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: media-series-sort-control
+  namespace: media
+data:
+  ENABLED: "true"
+  MODE: "apply"
+  EXCLUDE_COLLECTIONS: ""
+  ASSIGN: "{}"
+---
+# Nightly: films added by Radarr reach Jellyfin at its library scan (every 12 h), so a new film
+# gets its series sort title at the latest one night after that. A failed Job raises KubeJobFailed.
+# By hand: kubectl -n media create job --from=cronjob/media-series-sort series-sort-manual-1
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: media-series-sort
+  namespace: media
+  labels:
+    app.kubernetes.io/name: media-series-sort
+spec:
+  suspend: false
+  schedule: "45 4 * * *"
+  timeZone: ${timezone}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: media-series-sort
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: media-series-sort
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: ${media_puid}
+            runAsGroup: ${media_pgid}
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: series-sort
+              image: docker.io/library/python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+              command: ["python3", "-I", "-u", "/scripts/series_sort.py"]
+              envFrom:
+                - configMapRef:
+                    name: media-series-sort-control
+                - secretRef:
+                    name: media-series-sort # RADARR_API_KEY, JELLYFIN_API_KEY
+              env:
+                - name: RADARR_URL
+                  value: http://radarr.media.svc.cluster.local:7878
+                - name: JELLYFIN_URL # the LXC, via its selector-less Service
+                  value: http://jellyfin.external.svc.cluster.local
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: media-series-sort-script
+---
+# Only DNS, Radarr and Jellyfin; nothing connects in.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: media-series-sort
+  namespace: media
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: media-series-sort
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: radarr
+      ports: [{ port: 7878, protocol: TCP }]
+    - to:
+        - ipBlock:
+            cidr: ${jellyfin_ip}/32
+      ports:
+        - port: ${jellyfin_port}
+          protocol: TCP
