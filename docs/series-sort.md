@@ -7,9 +7,11 @@ alphabetically: *The First Purge*, *The Forever Purge*, *The Purge*, *Anarchy*, 
 (`Purge 2013 The Purge`, `Purge 2014 The Purge: Anarchy`). The series then sits where its name sorts, in
 release order. The title shown does not change; no other field, file or setting is touched.
 
-**Why not Jellyfin collections.** A collection (BoxSet) is a separate entry: the web and the Roku app list
-it on a "Collections" tab, and the Roku Movies grid does not ask Jellyfin to fold films into collections.
-This library had none, and `AutomaticallyAddToCollection` is off. SortName is what both grids use.
+**Why not Jellyfin collections.** A collection (BoxSet) is its own entry (the Roku app lists them on a
+"Collections" view) and does not reorder the films in the Movies grid. Folding films into their collection in
+that grid needs the server option `EnableGroupingMoviesIntoCollections` (off; it is a Jellyfin setting, and
+would show one tile per series instead of the films). The library had no collections, and
+`AutomaticallyAddToCollection` is off. "Sort: Title" uses SortName.
 
 | What | Where |
 | --- | --- |
@@ -28,6 +30,8 @@ This library had none, and `AutomaticallyAddToCollection` is off. SortName is wh
   (`<series> 2026 06 23 <title>`). Spaces, not hyphens: Jellyfin deletes `-` from sort names, which would
   make `20260623` one number that sorts after every later year.
 - A sort title **you** set by hand (not of the shape above) is never overwritten; the log says so.
+- A film Jellyfin has that Radarr does not (e.g. removed from Radarr, file kept) is in no series: a name
+  this tool wrote for it is cleared. `ASSIGN` puts it back.
 - A film Radarr has that Jellyfin has not scanned yet is logged and picked up a later night.
 - Fails (exit 1) on: an unreachable or refusing API, an empty film list, Radarr without any collection, a
   series film without a release date, a write that did not stick or changed any other field (it stops at

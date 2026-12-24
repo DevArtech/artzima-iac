@@ -132,6 +132,12 @@ class SeriesSort(unittest.TestCase):
         self.assertTrue(s.ours("Haunting 2012 The Haunting", FILMS[0]))
         self.assertTrue(s.ours("Haunting 2012 06 01 The Haunting", FILMS[0]))
 
+    def test_film_removed_from_radarr_leaves_its_series(self):
+        films = [dict(FILMS[0], ForcedSortName="Haunting 2013 The Haunting"), FILMS[1]]
+        jf, out = run(films, RADARR[1:])
+        self.assertEqual(forced(jf), {})
+        self.assertIn("in no series: The Haunting", out)
+
     def test_exclude_and_assign(self):
         jf, _ = run(FILMS, RADARR, env={"EXCLUDE_COLLECTIONS": "c-TheHauntingCollection",
                                         "ASSIGN": '{"3": "Solo", "4": "Solo"}'})

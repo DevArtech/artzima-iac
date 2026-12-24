@@ -1195,7 +1195,8 @@ uploading each new archive to B2. [Minecraft operations and recovery](minecraft.
 - **Decision (operator):** films of a series are listed by release year, not alphabetically.
 - **How:** Jellyfin's ForcedSortName `<series> <year> <title>`, series membership from Radarr's TMDb
   collection, only for 2 or more films in the library; a nightly CronJob keeps it so.
-- **Not collections:** a BoxSet is a separate tab in web and Roku; it does not reorder the Movies grid.
+- **Not collections:** a BoxSet is its own entry and does not reorder the Movies grid; folding films into it
+  needs a server setting (off) and shows one tile per series.
 - **Not locked:** Jellyfin has no lock for the sort title; the nightly run repairs it.
 - **Gaps:** links TMDb does not make are not invented; the operator can add them (`ASSIGN`).
 - **Undo:** [series-sort](series-sort.md#undo).

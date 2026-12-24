@@ -78,8 +78,8 @@ def memberships(films, radarr, exclude, assign):
     for film in films:
         tmdb = str((film.get("ProviderIds") or {}).get("Tmdb") or "")
         movie = by_tmdb.get(tmdb) or by_path.get(film.get("Path"))
-        if movie is None:
-            log(f"not in Radarr, left alone: {film['Name']}")
+        if movie is None and tmdb not in assign:
+            log(f"not in Radarr, so in no series: {film['Name']}")
         if tmdb in assign:
             if assign[tmdb]:
                 member[film["Id"]] = series_name(assign[tmdb])
