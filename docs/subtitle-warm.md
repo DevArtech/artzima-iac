@@ -56,7 +56,9 @@ milliseconds.
    logged `SKIP-CODEC`.
 4. Logs, ledgers and skips (loudly, retried next run): a file modified in the last 15 min (`SKIP-RECENT`: an import
    may still be running), a folder that holds `*.tmp-kf.*` or `*.tmp-ac3.*` (`SKIP-BUSY`: a re-encode is about to
-   swap the file, which would make the cache stale), a film that does not fit in the time left (`SKIP-NO-TIME`).
+   swap the file, which would make the cache stale; since 2026-12-25 keyframe-compat builds its temp file outside
+   the library, so only the audio tool's is seen here, and a film swapped after being warmed is warmed again by the
+   next run), a film that does not fit in the time left (`SKIP-NO-TIME`).
 5. **Idempotent:** a film whose text streams are all cached and fresh is `CACHED`: no request. A stream that a
    previous run found **empty** (a track without events; Jellyfin would re-extract it at every request) is
    noted in the ledger and not retried until the file changes.

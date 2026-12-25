@@ -12,9 +12,10 @@
 #
 # Modes (first argument, or MODE):
 #   plan      read-only: one GAP line per file considered and one WOULD line per file it would encode.
-#   apply     ONE FILE AT A TIME, smallest first: build <stem>.tmp-kf.<ext> beside the original (x264,
-#             keyframe every 2 s, all audio/subtitle/attachment streams copied), verify it, then swap by
-#             RENAME: original -> <file>.orig-video, tmp -> <file>. Never deletes, never overwrites.
+#   apply     ONE FILE AT A TIME, smallest first: build <stem>.tmp-kf.<ext> in WORK_DIR (outside every
+#             library root, same filesystem) (x264, keyframe every 2 s, all audio/subtitle/attachment
+#             streams copied), verify it, then swap by RENAME: original -> <file>.orig-video, tmp -> <file>.
+#             Never deletes a media file, never overwrites.
 #   selftest  makes small synthetic clips under /tmp and runs plan/apply on them (no library access).
 #
 # Detection (no whole-file read): ffprobe video packet flags in 5 windows of WINDOW_SECONDS (120) at
@@ -22,8 +23,11 @@
 # max gap. NEEDS-KF when above KF_NEEDS_GAP (2.5 s). Regular files (~2.0 s) are skipped quietly.
 #
 # Knobs (env; ConfigMap media-keyframe-compat-control): ENABLED, MODE, NEWER_THAN, MAX_FILES, ONLY_FILE,
-# MIN_FREE_GB, MIN_AGE_MINUTES, STOP_AFTER_HOURS, ENCODE_SPEED, THREADS, LIBRARY_ROOTS, STATE_DIR.
+# MIN_FREE_GB, MIN_AGE_MINUTES, STOP_AFTER_HOURS, ENCODE_SPEED, THREADS, LIBRARY_ROOTS, STATE_DIR, WORK_DIR.
 # EXCLUDE_DIRS comes from the optional hand-made ConfigMap media-keyframe-compat-exclude (NOT in git).
+#
+# Partial and failed outputs are NEVER in a library folder (Jellyfin scans those and listed a half-made
+# copy as a second film): they live in WORK_DIR$<film folder>, which Jellyfin does not mount.
 #
 # Safety: never deletes; never overwrites (ffmpeg -n, mv --no-clobber + checks); swaps only after
 # verification (duration +-2 s, same streams, keyframe gap <= 2.2 s in the same 5 windows); skips files
@@ -41,6 +45,7 @@ FFPROBE=${FFPROBE:-/usr/lib/jellyfin-ffmpeg/ffprobe}
 LIBRARY_ROOTS=${LIBRARY_ROOTS:-/data/media/movies}
 EXCLUDE_DIRS=${EXCLUDE_DIRS:-}          # newline-separated absolute folders, never touched
 STATE_DIR=${STATE_DIR:-/data/keyframe-compat}
+WORK_DIR=${WORK_DIR:-$STATE_DIR/work}  # temp and failed outputs; outside the library, same filesystem
 OTHER_LOCK=${OTHER_LOCK:-/data/audio-compat/lock} # media-audio-compat's lock: never run at once
 NEWER_THAN=${NEWER_THAN:-}              # absolute date-time; only files modified after it. "all" = no filter
 MAX_FILES=${MAX_FILES:-0}               # 0 = no limit
@@ -283,10 +288,10 @@ keep_failed() { # tmp -> renames to <stem>.failed-kf (not a video extension); pr
   local tmp=$1 kept
   kept=$(printf '%s' "$tmp" | sed -E 's/\.tmp-kf\.[A-Za-z0-9]+$/.failed-kf/')
   if [[ -e $kept ]]; then kept="$kept.$RUN"; fi
-  mv -T --no-clobber -- "$tmp" "$kept" || true
+  mv -T --no-clobber --no-copy -- "$tmp" "$kept" || true
   if [[ -e $tmp ]]; then printf '(rename failed, still %s)' "$tmp"; else printf '%s' "$kept"; fi
 }
-# fail_file file tmp message: this file failed, keep the half-made output under a name Jellyfin ignores.
+# fail_file file tmp message: this file failed, keep the half-made output in WORK_DIR, outside the library.
 # The run goes on with the next folder and ends non-zero.
 fail_file() {
   local f=$1 tmp=$2 msg=$3 kept=""
@@ -346,13 +351,20 @@ RESULT=""
 process() { # file size oldgap; sets RESULT=ok|failed (called without ||, so set -e holds)
   local f=$1 size=$2 oldgap=$3 dir base stem ext tmp orig st0 st1 avail need t0 secs
   dir=$(dirname -- "$f") base=$(basename -- "$f") stem=${base%.*} ext=${base##*.}
-  tmp="$dir/$stem.tmp-kf.$ext" orig="$f.orig-video"
+  # The work folder mirrors the film's folder, so equal names in different folders cannot collide.
+  tmp="$WORK_DIR$dir/$stem.tmp-kf.$ext" orig="$f.orig-video"
   st0=$(stat -c '%s %Y %i' -- "$f")
   avail=$(df -B1 --output=avail -- "$dir" | tail -1 | tr -d ' ')
   need=$((size * 2 > MIN_FREE_GB * 1000000000 ? size * 2 : MIN_FREE_GB * 1000000000))
   if ((avail < size * 2 || avail < MIN_FREE_GB * 1000000000)); then
     ledger stopped-low-space "$f" avail_bytes "$avail" need_bytes "$need"
     die "free space $((avail / 1000000000)) GB < needed $((need / 1000000000)) GB (2x file and >= $MIN_FREE_GB GB)"
+  fi
+
+  mkdir -p -- "$WORK_DIR$dir"
+  # A rename cannot cross filesystems, and copying would grow a partial file inside the library.
+  if [[ $(stat -c %d -- "$WORK_DIR$dir") != "$(stat -c %d -- "$dir")" ]]; then
+    die "WORK_DIR $WORK_DIR is not on the same filesystem as $dir: refusing to copy across volumes"
   fi
 
   local a=(-nostdin -hide_banner -nostats -loglevel warning -n -i "$f")
@@ -404,7 +416,7 @@ process() { # file size oldgap; sets RESULT=ok|failed (called without ||, so set
   if [[ -e $orig ]]; then fail_file "$f" "$tmp" "$orig appeared while building"; return 0; fi
   mv -T --no-clobber -- "$f" "$orig" || true
   if [[ -e $f || ! -e $orig ]]; then fail_file "$f" "$tmp" "rename of the original to .orig-video failed"; return 0; fi
-  mv -T --no-clobber -- "$tmp" "$f" || true
+  mv -T --no-clobber --no-copy -- "$tmp" "$f" || true
   if [[ -e $tmp || ! -e $f ]]; then
     mv -T --no-clobber -- "$orig" "$f" || true
     if [[ -e $f ]]; then
@@ -415,6 +427,12 @@ process() { # file size oldgap; sets RESULT=ok|failed (called without ||, so set
     return 0
   fi
   CURRENT_TMP="" CURRENT_FILE=""
+  # remove the now empty mirror folders (rmdir only removes empty ones)
+  local d="$WORK_DIR$dir"
+  while [[ $d == "$WORK_DIR"/* ]]; do
+    rmdir -- "$d" 2>/dev/null || break
+    d=${d%/*}
+  done
   secs=$(($(date +%s) - t0))
   local nsize
   nsize=$(stat -c %s -- "$f")
@@ -425,8 +443,26 @@ process() { # file size oldgap; sets RESULT=ok|failed (called without ||, so set
 }
 
 # ------------------------------------------------------------------------------------------ modes
-busy_in() { # dir: prints one temp/failed file of either tool
-  find "$1" -maxdepth 1 \( -name '*.tmp-kf.*' -o -name '*.failed-kf*' -o -name '*.tmp-ac3.mkv' -o -name '*.failed-ac3*' \) -print -quit
+busy_in() { # film folder: prints one temp/failed file of either tool, in it or in its work folder
+  local d
+  for d in "$1" "$WORK_DIR$1"; do
+    [[ -d $d ]] || continue
+    find "$d" -maxdepth 1 -type f \( -name '*.tmp-kf.*' -o -name '*.failed-kf*' -o -name '*.tmp-ac3.mkv' -o -name '*.failed-ac3*' \) -print -quit | grep . && return 0
+  done
+  return 0
+}
+# check_work_dir: WORK_DIR must be an absolute path outside every library root (resolved, so that a
+# symlink cannot lead back in). Fails loudly; there is no fallback to the film's folder.
+check_work_dir() {
+  local work root r
+  [[ $WORK_DIR == /* ]] || die "WORK_DIR '$WORK_DIR' is not an absolute path"
+  work=$(realpath -m -- "$WORK_DIR")
+  for root in $LIBRARY_ROOTS; do
+    r=$(realpath -m -- "$root")
+    if [[ $work == "$r" || $work == "$r"/* || $r == "$work"/* ]]; then
+      die "WORK_DIR $WORK_DIR overlaps the library root $root: Jellyfin would see unfinished files"
+    fi
+  done
 }
 
 run() {
@@ -439,6 +475,7 @@ run() {
     cutoff=$(date -d "$NEWER_THAN" +%s 2>/dev/null) || die "NEWER_THAN='$NEWER_THAN' is not a date-time"
   fi
   if [[ $STOP_AFTER_HOURS != 0 ]]; then deadline=$(($(date +%s) + STOP_AFTER_HOURS * 3600)); fi
+  check_work_dir
   if [[ $mode == apply ]]; then
     if [[ -e $OTHER_LOCK ]]; then
       die "media-audio-compat is running ($OTHER_LOCK exists: $(cat "$OTHER_LOCK/owner" 2>/dev/null)). The two tools edit the same files and never run at once. Try again later."
@@ -563,7 +600,7 @@ selftest() {
   touch -d '1 hour ago' "$w"/m/A/A.mkv "$w"/m/B/B.mp4 "$w"/m/C/C.mkv "$w"/m/D/D.mkv "$w"/m/G/G.mkv "$w"/m/H/H.mkv
   touch -d '10 days ago' "$w/m/F/F.mkv"
   NEWER_THAN=$(date -d '2 days ago' +%FT%T%:z)
-  export LIBRARY_ROOTS="$w/m" STATE_DIR="$w/state" OTHER_LOCK="$w/none" MIN_FREE_GB=0 MAX_FILES=0 ONLY_FILE="" \
+  export LIBRARY_ROOTS="$w/m" STATE_DIR="$w/state" WORK_DIR="$w/state/work" OTHER_LOCK="$w/none" MIN_FREE_GB=0 MAX_FILES=0 ONLY_FILE="" \
     NEWER_THAN STOP_AFTER_HOURS=0 MIN_AGE_MINUTES=15
   local before after
   before=$(find "$w/m" -printf '%p %s %T@\n' | sort)
@@ -579,12 +616,42 @@ selftest() {
   rc=0; STOP_AFTER_HOURS=1 ENCODE_SPEED=0.001 bash "$0" apply 2>&1 | tee "$w/stop.log" || rc=$?
   grep -q 'SKIP-NO-TIME' "$w/stop.log" || { echo "selftest: no SKIP-NO-TIME"; ok=0; }
   [[ $snap2 == "$(find "$w/m" -printf '%p %s %T@\n' | sort)" ]] || { echo "selftest: STOP_AFTER_HOURS run changed files"; ok=0; }
-  echo "== forced verify failure (KF_VERIFY_GAP=0.5) on A: must end in .failed-kf, original untouched"
+  echo "== WORK_DIR inside (or around) the library is refused before anything is written"
+  local bad
+  for bad in "$w/m" "$w/m/A/work" "$w" relative/work; do
+    rc=0; WORK_DIR="$bad" bash "$0" apply >"$w/badwork.log" 2>&1 || rc=$?
+    [[ $rc == 1 ]] && grep -q 'FATAL: WORK_DIR' "$w/badwork.log" || { echo "selftest: WORK_DIR=$bad not refused"; ok=0; }
+  done
+  [[ $snap2 == "$(find "$w/m" -printf '%p %s %T@\n' | sort)" ]] || { echo "selftest: refused run changed the library"; ok=0; }
+  # names of everything in the library: no run that fails or stops may add, remove or rename anything
+  names() { find "$w/m" -printf '%p %s\n' | sort; }
+  local lib0 wa="$w/state/work$w/m/A" wj="$w/state/work$w/m/J"
+  lib0=$(names)
+  echo "== ffmpeg fails after a partial output: nothing of it in the library"
+  # the wrapper also proves that, while encoding, the output is outside the library
+  # shellcheck disable=SC2016
+  printf '#!/usr/bin/env bash\nout=${!#}\n[[ $out == *.tmp-kf.* ]] || exec "%s" "$@"\necho partial >"$out"\n[[ $out != "%s"/* && -z $(find "%s" -name "*.tmp-kf.*") ]] && echo OUTSIDE-LIBRARY\nif [[ ${KF_TEST_HANG:-} ]]; then sleep 60 & wait; fi\nexit 1\n' "$FFMPEG" "$w/m" "$w/m" >"$w/ffmpeg-partial"
+  chmod +x "$w/ffmpeg-partial"
+  rc=0; FFMPEG="$w/ffmpeg-partial" ONLY_FILE="$w/m/A/A.mkv" bash "$0" apply >"$w/partial.log" 2>&1 || rc=$?
+  cat "$w/partial.log"
+  [[ $rc == 1 ]] && grep -q OUTSIDE-LIBRARY "$w/partial.log" || { echo "selftest: temp output was not outside the library"; ok=0; }
+  [[ -e $wa/A.failed-kf && $lib0 == "$(names)" ]] || { echo "selftest: ffmpeg failure left something in the library"; ok=0; }
+  rm -f "$wa/A.failed-kf"
+  echo "== stopped (SIGTERM) while encoding: nothing of it in the library"
+  KF_TEST_HANG=1 FFMPEG="$w/ffmpeg-partial" ONLY_FILE="$w/m/A/A.mkv" bash "$0" apply >"$w/term.log" 2>&1 &
+  local pid=$! n
+  for ((n = 0; n < 300; n++)); do grep -q OUTSIDE-LIBRARY "$w/term.log" && break; sleep 0.2; done
+  kill -TERM "$pid"
+  rc=0; wait "$pid" || rc=$?
+  cat "$w/term.log"
+  [[ $rc == 0 && -e $wa/A.failed-kf && $lib0 == "$(names)" ]] || { echo "selftest: stop left something in the library"; ok=0; }
+  rm -f "$wa/A.failed-kf"
+  echo "== forced verify failure (KF_VERIFY_GAP=0.5) on A: .failed-kf in the work folder, original untouched"
   local sum
   sum=$(sha256sum "$w/m/A/A.mkv")
   rc=0; KF_VERIFY_GAP=0.5 ONLY_FILE="$w/m/A/A.mkv" bash "$0" apply || rc=$?
   [[ $rc == 1 ]] || { echo "selftest: forced failure exited $rc, expected 1"; ok=0; }
-  [[ -e $w/m/A/A.failed-kf && ! -e $w/m/A/A.mkv.orig-video && $(sha256sum "$w/m/A/A.mkv") == "$sum" ]] || { echo "selftest: failure handling wrong"; ok=0; }
+  [[ -e $wa/A.failed-kf && $lib0 == "$(names)" && ! -e $w/m/A/A.mkv.orig-video && $(sha256sum "$w/m/A/A.mkv") == "$sum" ]] || { echo "selftest: failure handling wrong"; ok=0; }
   echo "== folder A is now skipped, until its .failed-kf is removed (the apply below retries it)"
   bash "$0" plan >"$w/busy.log" 2>&1
   grep -q "SKIP-FOLDER-BUSY.*$w/m/A/A.mkv" "$w/busy.log" || { echo "selftest: folder with a .failed-kf not skipped"; ok=0; }
@@ -596,9 +663,9 @@ selftest() {
   rc=0; FFMPEG="$w/ffmpeg-nodisp" ONLY_FILE="$w/m/J/J.mkv" bash "$0" apply >"$w/nodisp.log" 2>&1 || rc=$?
   cat "$w/nodisp.log"
   [[ $rc == 1 ]] && grep -q 'verify: subtitle streams differ' "$w/nodisp.log" || { echo "selftest: changed default flag not caught"; ok=0; }
-  [[ -e $w/m/J/J.failed-kf && ! -e $w/m/J/J.mkv.orig-video && $(sha256sum "$w/m/J/J.mkv") == "$sum" ]] || { echo "selftest: J failure handling wrong"; ok=0; }
-  rm -f "$w/m/J/J.failed-kf"
-  rm -f "$w/m/A/A.failed-kf"
+  [[ -e $wj/J.failed-kf && $lib0 == "$(names)" && ! -e $w/m/J/J.mkv.orig-video && $(sha256sum "$w/m/J/J.mkv") == "$sum" ]] || { echo "selftest: J failure handling wrong"; ok=0; }
+  rm -f "$wj/J.failed-kf"
+  rm -f "$wa/A.failed-kf"
   echo "== apply everything"
   rc=0; bash "$0" apply || rc=$?
   [[ $rc == 0 ]] || { echo "selftest: apply exited $rc"; ok=0; }
@@ -621,6 +688,8 @@ selftest() {
   [[ $("$FFPROBE" -v error -select_streams t -show_entries stream=codec_name -of csv=p=0 "$w/m/A/A.mkv") == ttf ]] || { echo "selftest: attachment lost"; ok=0; }
   [[ $(grep -abo -e moov -e mdat "$w/m/B/B.mp4" | head -1 | cut -d: -f2) == moov ]] || { echo "selftest: mp4 is not faststart"; ok=0; }
   touch -d '1 hour ago' "$w/m/A/A.mkv" "$w/m/B/B.mp4" "$w/m/J/J.mkv" "$w/m/K/K.mkv" "$w/m/L/L.mp4"
+  [[ -z $(find "$w/state/work" -type f) ]] || { echo "selftest: files left in the work folder"; ok=0; }
+  [[ -z $(find "$w/m" -name '*.tmp-kf.*' -o -name '*.failed-kf*') ]] || { echo "selftest: temp or failed file in the library"; ok=0; }
   echo "== second apply: nothing left to do"
   bash "$0" apply 2>&1 | tee "$w/second.log"
   grep -q 'converted=0 ' "$w/second.log" || { echo "selftest: second run did something"; ok=0; }

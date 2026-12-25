@@ -30,9 +30,10 @@ data:
   THREADS: "3"
 ---
 # The encoder itself (keyframe-compat.sh): one file at a time, smallest first; builds
-# <stem>.tmp-kf.<ext> beside the original (x264, keyframe every 2 s, audio/subtitles/attachments
-# copied), verifies it, then renames original -> <file>.orig-video and the new file -> <file>. Never
-# deletes, never overwrites. Ledger: data/keyframe-compat/ledger.jsonl on the NAS (outside media/).
+# <stem>.tmp-kf.<ext> in data/keyframe-compat/work/ (same NAS volume, outside every Jellyfin library;
+# x264, keyframe every 2 s, audio/subtitles/attachments copied), verifies it, then renames original ->
+# <file>.orig-video and the new file -> <file>. Never deletes a media file, never overwrites. Ledger:
+# data/keyframe-compat/ledger.jsonl on the NAS (outside media/).
 # Nightly at 03:00 America/Los_Angeles, ENABLED. media-audio-compat (01:30, suspended) edits the same
 # files: this job refuses to run while that tool holds its lock, and each skips folders holding the
 # other's temp/failed files. Pause: ENABLED "false" above. By hand:
@@ -68,7 +69,7 @@ spec:
           restartPolicy: Never
           automountServiceAccountToken: false
           enableServiceLinks: false
-          terminationGracePeriodSeconds: 60 # SIGTERM: ffmpeg stopped, partial output renamed *.failed-kf
+          terminationGracePeriodSeconds: 60 # SIGTERM: ffmpeg stopped, partial renamed *.failed-kf (work folder)
           # No fsGroup: the shared media volume must never be re-owned by the kubelet.
           securityContext:
             runAsNonRoot: true

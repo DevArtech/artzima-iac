@@ -140,7 +140,8 @@ the failure.
 ## Not at the same time as media-keyframe-compat
 
 [`media-keyframe-compat`](keyframe-compat.md) (nightly 03:00) edits the same files. This tool skips a folder
-holding its `*.tmp-kf.*` / `*.failed-kf*` files, and **refuses to start while it holds its lock**
+holding its `*.tmp-kf.*` / `*.failed-kf*` files (since 2026-12-25 it keeps those in
+`data/keyframe-compat/work/`, outside the film's folder, so only the lock matters), and **refuses to start while it holds its lock**
 (`data/keyframe-compat/lock`); it refuses the same way in the other direction.
 
 ## Troubleshooting

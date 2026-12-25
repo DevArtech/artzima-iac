@@ -39,14 +39,14 @@ Per file, smallest first, one at a time:
    whose container does not match the extension (all logged). An mp4 chapter track is not copied as a stream:
    the chapters are rebuilt from the original (and counted in the verify).
 3. **Skip, loudly,** a folder holding any `*.tmp-kf.*`, `*.failed-kf*`, `*.tmp-ac3.mkv` or
-   `*.failed-ac3*` (this tool's or media-audio-compat's work in progress or failure), and any file
-   that already has a `<file>.orig-video`.
+   `*.failed-ac3*` (this tool's or media-audio-compat's work in progress or failure), in the film's folder
+   or in its **work folder** (below), and any file that already has a `<file>.orig-video`.
 4. **Check space.** Free space must exceed 2× the file and 500 GB (`MIN_FREE_GB`), or the run stops.
 5. **Encode** (CPU, `nice -n 15`, 2 cores): x264 `-preset veryfast -crf 18 -profile:v high -pix_fmt
    yuv420p -sc_threshold 0`, a keyframe every 2 s (`-force_key_frames 'expr:gte(t,n_forced*2)'`), the
    frame timing left as is. **All audio, subtitle and attachment streams are copied untouched**, chapters
    and metadata kept, same container (mkv stays mkv; mp4 stays mp4 with `-movflags +faststart`). Output
-   `<stem>.tmp-kf.<ext>` beside the original, `ffmpeg -n` (never overwrites). Files with other stream types
+   `<stem>.tmp-kf.<ext>` in the **work folder** (below), `ffmpeg -n` (never overwrites). Files with other stream types
    (data, timecode…) are listed `SKIP-ODD-STREAMS`, never half-copied. Every video, audio and subtitle
    stream gets an explicit `-disposition:<type>:<n> +default|-default` copied from the original (the other
    flags, such as forced or hearing impaired, are copied by ffmpeg). **Why:** with no `-disposition` option
@@ -59,19 +59,36 @@ Per file, smallest first, one at a time:
 6. **Verify** before touching anything: duration within 2 s; the same video/audio/subtitle/attachment
    streams (codec, size, channels, language, **every disposition flag**: default, forced, hearing impaired…); the new video is h264 yuv420p; the **max
    gap in the same 5 windows is at most 2.2 s**.
-7. **Swap by rename, never delete:** original → `<file>.orig-video` (refused if that name exists), then
+7. **Swap by rename (`mv --no-copy`), never delete:** original → `<file>.orig-video` (refused if that name exists), then
    the new file → the original name. If the second rename fails, the first is undone at once and the failure
    is reported loudly. The media file is never renamed otherwise, so Radarr keeps tracking it.
 
 **If anything fails** (ffmpeg error, a verify check, the original changed while encoding): the output is
-renamed `<stem>.failed-kf` (not a video extension, Jellyfin ignores it), the original is untouched, the
+renamed `<stem>.failed-kf` and stays in the work folder, outside the library, the original is untouched, the
 failure goes to the ledger, the run **goes on with the other folders**, and the Job **ends Failed** so
-you see it. That folder is skipped on the next nights until you look and delete the `.failed-kf`; the skip
+you see it. That film's folder is skipped on the next nights until you look and delete the `.failed-kf`; the skip
 is only the presence of that file (the ledger is not consulted), so the next run then tries again. There
 is no fallback encoder and no silent skipping.
 
 Jellyfin is **not** asked to rescan (no API key here by design); it sees the new file at its next scheduled
 library scan (or run *Dashboard → Scheduled Tasks → Scan Media Library*).
+
+## The work folder: unfinished files are never in the library
+
+Temp and failed outputs live in `data/keyframe-compat/work/`, which mirrors the film's full pod path:
+
+```
+/data/keyframe-compat/work/data/media/movies/<Folder>/<stem>.tmp-kf.mkv
+```
+
+Until 2026-12-25 the temp file was built beside the original. A Jellyfin scan during an encode listed it as
+a second copy of the film. The Jellyfin LXC mounts only `data/media` (read-only) and `data/transcodes`, so it
+cannot see the work folder. The work folder is on the same NAS volume and the same pod mount as the library,
+so moving the verified file into place is still an atomic rename. The script refuses to start if `WORK_DIR`
+overlaps a library root, stops before encoding if the work folder is on another filesystem, and never copies
+(`mv --no-copy`). There is no fallback to the old location. No Jellyfin ignore rule is needed or added.
+media-audio-compat still builds its `*.tmp-ac3.mkv` beside the original (it is suspended): the same ghost
+entry can appear if it is enabled again.
 
 ## Time, and how a night is bounded
 
@@ -83,7 +100,7 @@ A film longer than about `STOP_AFTER_HOURS × ENCODE_SPEED` (about 4 h of film) 
 `SKIP-NO-TIME` every night: to do it, run it by hand with `ONLY_FILE`, `STOP_AFTER_HOURS=0` and a longer
 `activeDeadlineSeconds` on that one Job.
 The Job also has a hard deadline of 7 h (`activeDeadlineSeconds`). A stop (deadline, or `kubectl delete job`)
-is **clean for the files**: ffmpeg is stopped, the half-made file becomes `<stem>.failed-kf`, the original is
+is **clean for the files**: ffmpeg is stopped, the half-made file becomes `<stem>.failed-kf` in the work folder, the original is
 untouched, the script exits 0 with a ledger line `interrupted`. But when the deadline fires, **Kubernetes
 shows the Job as Failed (DeadlineExceeded)** whatever the script says. That `.failed-kf` also **blocks that
 folder** on later nights until you delete it. The time estimate is there to make this rare.
@@ -91,8 +108,9 @@ folder** on later nights until you delete it. The time estimate is there to make
 ## Not at the same time as media-audio-compat
 
 Both tools edit the same files. They differ in schedule (audio 01:30, this one 03:00; audio is suspended
-today), both use `concurrencyPolicy: Forbid`, each skips a folder holding the other's temp or failed files,
-and **each refuses to start while the other holds its lock** (`data/audio-compat/lock`,
+today), both use `concurrencyPolicy: Forbid`, each skips a folder holding the other's temp or failed files
+(media-audio-compat looks only in the film's folder, so it no longer sees this tool's; the lock still keeps
+them apart), and **each refuses to start while the other holds its lock** (`data/audio-compat/lock`,
 `data/keyframe-compat/lock`). If the audio tool is running at 03:00, this Job fails with a clear message and
 tries again the next night. This tool only looks at video; a file without 5.1 or AC3 audio is treated like any other.
 
@@ -176,7 +194,7 @@ delete what you no longer need.
 
 - **Job Failed**: `kubectl -n media logs job/<name>`: `FAILED <file>: <reason>` lines name each file; the
   last line says how many. Nothing was deleted or overwritten. Fix or exclude the file, delete its
-  `.failed-kf`, run again.
+  `.failed-kf` (the log line gives the path, under `data/keyframe-compat/work/`), run again.
 - **"media-audio-compat is running"**: wait, or if no audio pod exists remove `data/audio-compat/lock`.
 - **"another run holds …/lock"**: a previous run was killed hard (OOM, node loss). If no
   `media-keyframe-compat` pod is running, remove the folder `data/keyframe-compat/lock`.
@@ -192,7 +210,9 @@ on the NAS.
 
 `keyframe-compat.sh selftest` makes small synthetic clips under `/tmp` (mkv with AC3, subtitle, chapters
 and a font; mkv and mp4 with several subtitles and various default/forced flags and cover art; mp4; an already-regular file; hevc; a recent file; an old file; a folder with a failed file; a
-folder with a backup) and checks plan (changes nothing), a forced verify failure (`.failed-kf`, original
+folder with a backup) and checks plan (changes nothing), a `WORK_DIR` inside the library (refused), an ffmpeg
+failure after partial output, a SIGTERM mid-encode and a forced verify failure (the temp output is outside the
+library, the library listing is unchanged, `.failed-kf` in the work folder, original
 byte-identical, folder skipped until the `.failed-kf` is removed), a run with the `-disposition` options
 stripped (the verify must catch the changed default flag), every flag preserved, the fix of both containers, faststart, chapters and attachment kept, and a second run that
 does nothing. It needs the image, not the library:

@@ -1200,3 +1200,14 @@ uploading each new archive to B2. [Minecraft operations and recovery](minecraft.
 - **Not locked:** Jellyfin has no lock for the sort title; the nightly run repairs it.
 - **Gaps:** links TMDb does not make are not invented; the operator can add them (`ASSIGN`).
 - **Undo:** [series-sort](series-sort.md#undo).
+
+## Unfinished re-encodes live outside the Jellyfin library (2026-12-25)
+
+- **Problem:** media-keyframe-compat built `<stem>.tmp-kf.<ext>` beside the original; a library scan during
+  the encode listed it as a second copy of the film.
+- **Decision:** temp and failed outputs go to `data/keyframe-compat/work/`: same NAS volume and pod mount as
+  the library (the swap stays an atomic rename), not mounted in the Jellyfin LXC. No cross-volume copy
+  (`mv --no-copy`), no fallback to the film's folder.
+- **Not a Jellyfin ignore rule:** the library options of 12.4 have no ignore pattern, and with the files out
+  of Jellyfin's reach none is needed.
+- **Undo:** `git revert` of this commit. [keyframe-compat](keyframe-compat.md).
