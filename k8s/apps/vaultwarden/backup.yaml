@@ -81,7 +81,7 @@ spec:
           containers:
             - name: backup
               # Same major as the CNPG cluster (pg_dump must be >= the server); has gpg + tar.
-              image: docker.io/library/postgres:18.7-trixie
+              image: docker.io/library/postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
               command: ["/bin/sh", "/scripts/backup.sh"]
               args: ["--keep=${vaultwarden_backup_keep}"]
               env:

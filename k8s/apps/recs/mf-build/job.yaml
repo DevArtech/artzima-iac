@@ -53,7 +53,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: build
-          image: docker.io/library/python:3.13-slim-bookworm
+          image: docker.io/library/python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017
           command:
             - sh
             - -ec
