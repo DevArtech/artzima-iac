@@ -39,7 +39,7 @@ spec:
         # first start: config from the seed + the admin login from Infisical; later starts: only the password
         # hash is refreshed (a rotation in Infisical takes effect on the next restart). Nothing is printed.
         - name: seed
-          image: &image docker.io/adguard/adguardhome:v1.0.0@sha256:f00a586f0d1caa74f149340bfb225014960310488ffa838406b89256900a96c2 # Renovate: stable only
+          image: &image docker.io/adguard/adguardhome:v1.0.3@sha256:3b4649c9b1488ba0f4aca57c9a054bf70af1d712d34accd061c7d6fb7e450eb5 # Renovate: stable only
           command: ["/bin/sh", "-c"]
           args:
             - |
