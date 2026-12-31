@@ -59,9 +59,10 @@ spec:
               # <game commit>@sha256:<digest>. Changed by the game's own release script
               # (scripts/release.mjs there: tests, backup of the world, this line, check, roll back),
               # which looks for exactly this `tag:` line. By hand: docs/nations.md "Release".
-              tag: 28b8d0f5ee959ccc9cc535c3e6a5e40b371e7cda@sha256:58ef3f7d6517a85977a83e70455df0be2f74b46a718dc3f796502a8ce03258ed
+              tag: e866b5794731fbff3e0ef4cd015e3be5bc78baba@sha256:9bac3fb16b524baa7a136597c49daafb83d1764ad81d6b0b3106d4bfe1c5cb52
             env:
               TZ: ${timezone}
+              NATIONS_PORT: "8797" # explicit: a Service named "nations" would inject its own NATIONS_PORT
               NATIONS_SEED: Adam # which world; the file on the volume must be of the same one
               NATIONS_SIZE: standard
               # Behind cloudflared -> Traefik: the client address is CF-Connecting-IP (rate limits),
