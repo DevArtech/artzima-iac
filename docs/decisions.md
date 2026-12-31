@@ -1218,6 +1218,8 @@ uploading each new archive to B2. [Minecraft operations and recovery](minecraft.
   Cloudflare Access**, since friends join from outside. Its own accounts are the gate; a new account needs an
   invite code from Infisical. The app limits logins, sign-ups and all requests per client address
   (`CF-Connecting-IP`, trusted because only Traefik reaches the pod).
+- **New accounts closed (operator, the same day):** `NATIONS_SIGNUP: closed`, until the operator says otherwise. The invite
+  code stays, for when they open ([nations](nations.md#open-or-close-new-accounts)).
 - **State:** two JSON files on an `nfs-artnas` PVC, each replaced whole; one replica, `Recreate`. Not a database: the
   server keeps the world in memory and is its only writer.
 - **No start on an empty volume:** a lost or unmounted volume must not quietly become a new world that is then backed up.

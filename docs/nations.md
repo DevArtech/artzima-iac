@@ -17,7 +17,8 @@ It ran on the operator's PC until 2026-12-30; the world and accounts were moved 
 ## Who can get in
 
 It is **public**, with no Cloudflare Access. Without an account one sees the sign-in page, the static page files and the
-world's name. A **new account needs the invite code**; an existing one signs in with its username and password.
+world's name. **New accounts are closed** (operator,
+2026-12-30); an existing one signs in with its username and password.
 
 - Limits per client address (Cloudflare's `CF-Connecting-IP`; an IPv6 /64 counts as one): 600 requests a minute, 20 sign-ins in 15
   minutes, 10 tries at a new account an hour. 5 wrong passwords shut a username for that address for 15 minutes.
@@ -27,7 +28,15 @@ world's name. A **new account needs the invite code**; an existing one signs in 
 - One non-root pod (uid 1000), read-only root filesystem, no capabilities, no service-account token; only Traefik may
   connect to it, and it may connect to nothing but DNS.
 
+## Open or close new accounts
+
+One setting: `NATIONS_SIGNUP` in `k8s/apps/nations/helmrelease.yaml`. `open` takes new accounts, with the invite code; anything else
+takes none, code or not, and the page then offers no sign-up. Change it, commit, push; Flux restarts the server (half a minute).
+While it is closed, do not go back to game build `7e3514f02546` or before: those do not know the setting and take anyone with the code.
+
 ## Invite a friend
+
+Only while new accounts are open (above).
 
 1. Infisical → the **k8s** project → production → `/k8s/nations` → `INVITE_CODE`.
 2. Send the friend `https://nations.<domain>` and the code: **New here? Make an account**.
