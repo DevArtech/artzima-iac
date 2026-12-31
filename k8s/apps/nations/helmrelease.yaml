@@ -72,6 +72,9 @@ spec:
               # New accounts: "closed" (the server refuses all, the page offers none) or "open" (with the invite
               # code). Only the operator says when: docs/nations.md "Open or close new accounts".
               NATIONS_SIGNUP: closed
+              # Who may invite new players from inside the game, even while sign-up is closed: player ids (no
+              # secret: every player's page is told them), commas between. Empty: nobody. docs/nations.md "Invite a friend".
+              NATIONS_INVITERS: "3c243308292d2650"
               NATIONS_INVITE:
                 valueFrom:
                   secretKeyRef:

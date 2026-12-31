@@ -18,10 +18,10 @@ It ran on the operator's PC until 2026-12-30; the world and accounts were moved 
 
 It is **public**, with no Cloudflare Access. Without an account one sees the sign-in page, the static page files and the
 world's name. **New accounts are closed** (operator,
-2026-12-30); an existing one signs in with its username and password.
+2026-12-30) to all but those with an invite made in the game (below); an existing one signs in with its username and password.
 
 - Limits per client address (Cloudflare's `CF-Connecting-IP`; an IPv6 /64 counts as one): 600 requests a minute, 20 sign-ins in 15
-  minutes, 10 tries at a new account an hour. 5 wrong passwords shut a username for that address for 15 minutes.
+  minutes, 10 tries at a new account and 20 looks at an invite an hour. 5 wrong passwords shut a username for that address for 15 minutes.
 - Request bodies: 4 KB without an account, 2 MB with one. Passwords: scrypt (N=2^15). Sessions: `HttpOnly`, `Secure`,
   `SameSite=Strict`, 30 days, stored hashed.
 - The in-game developer tools (jump, clock) are shown only to the usernames in `NATIONS_DEVELOPERS`; they change nothing on the server.
@@ -30,13 +30,20 @@ world's name. **New accounts are closed** (operator,
 
 ## Open or close new accounts
 
-One setting: `NATIONS_SIGNUP` in `k8s/apps/nations/helmrelease.yaml`. `open` takes new accounts, with the invite code; anything else
-takes none, code or not, and the page then offers no sign-up. Change it, commit, push; Flux restarts the server (half a minute).
+One setting: `NATIONS_SIGNUP` in `k8s/apps/nations/helmrelease.yaml`. `open` takes new accounts, with the fixed invite code
+(`INVITE_CODE`); anything else takes none, except by an invite made in the game. Change it, commit, push; Flux restarts the server (half a minute).
 While it is closed, do not go back to game build `7e3514f02546` or before: those do not know the setting and take anyone with the code.
 
 ## Invite a friend
 
-Only while new accounts are open (above).
+In the game: **Nations** (top right) → **Invite players**. Choose for how many people and how long, then share the link or code;
+the same screen shows who joined and revokes it. It works while new accounts are closed. (From the first game release after 2026-12-31.)
+
+Who may: the player ids in `NATIONS_INVITERS` (`k8s/apps/nations/helmrelease.yaml`), now only the operator's. List the ids with
+`kubectl -n nations exec deploy/nations -- node --experimental-strip-types scripts/reset-password.ts`. Taking an id out also
+stops the open invites that player made; codes are kept only as hashes, in `accounts.json`.
+
+**The fixed code**, only while new accounts are open (above):
 
 1. Infisical → the **k8s** project → production → `/k8s/nations` → `INVITE_CODE`.
 2. Send the friend `https://nations.<domain>` and the code: **New here? Make an account**.
