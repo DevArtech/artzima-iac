@@ -50,7 +50,7 @@ spec:
           type: RuntimeDefault
     controllers:
       nations:
-        replicas: 0 # one world, one writer: NEVER more than one
+        replicas: 1 # one world, one writer: NEVER more than one
         strategy: Recreate
         containers:
           app:
