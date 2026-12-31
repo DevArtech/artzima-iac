@@ -14,6 +14,7 @@ resources:
   - ../paperless
   - ../gameroom # The Gameroom: public board games, own accounts (docs/gameroom.md)
   - ../budgeteer # Budgeteer: household budget, TAILNET ONLY (docs/budgeteer.md)
+  - ../nations # Nations: public browser strategy game, own accounts + invite code (docs/nations.md)
   - ../minecraft # Tailnet-only Java server (docs/minecraft.md)
   - ../backups
   - ../monitoring # Grafana: admin login sync + dashboards as code

@@ -130,6 +130,15 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
+  name: nations # Nations: public browser strategy game + the PVC with its one world (k8s/apps/nations)
+  labels:
+    pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
+    pod-security.kubernetes.io/audit: restricted
+    artzima.io/ghcr-pull: "true" # gets the ghcr-pull Secret: private ghcr.io/devartech/nations
+---
+apiVersion: v1
+kind: Namespace
+metadata:
   name: volsync-system # VolSync controller
   labels:
     pod-security.kubernetes.io/warn: restricted # warn + audit only, never blocks (audit B-K6)
@@ -201,6 +210,13 @@ kind: ServiceAccount
 metadata:
   name: default
   namespace: gameroom
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: nations
 automountServiceAccountToken: false
 ---
 apiVersion: v1

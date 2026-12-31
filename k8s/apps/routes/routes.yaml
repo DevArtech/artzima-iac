@@ -207,6 +207,24 @@ spec:
           port: 80
 ---
 apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: public-nations
+  namespace: nations
+  labels:
+    app.kubernetes.io/managed-by: artzima-render
+    artzima.io/public-app: nations
+spec:
+  entryPoints:
+    - web
+  routes:
+    - kind: Rule
+      match: Host(`nations.${public_domain}`)
+      services:
+        - name: nations
+          port: 8797
+---
+apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
   name: public-jellyfin-deny

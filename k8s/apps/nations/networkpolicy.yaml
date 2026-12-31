@@ -1,0 +1,27 @@
+---
+# Egress wall + ingress door for the public game server (enforced by kube-network-policies,
+# docs/tripwire.md "The egress wall"). The server never calls out: DNS stays allowed only so that a
+# stray lookup fails fast. In: only Traefik (which only cloudflared reaches), so the client address
+# in CF-Connecting-IP can be trusted; kubelet probes are node traffic and bypass the policy.
+# Selects ONLY the app pod: the VolSync restic mover in this namespace must still reach B2.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nations-wall
+  namespace: nations
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nations
+      app.kubernetes.io/controller: nations
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } }
+          podSelector: { matchLabels: { app.kubernetes.io/name: traefik } }
+      ports: [{ port: 8797, protocol: TCP }]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]

@@ -1,0 +1,76 @@
+# Nations
+
+The operator's browser strategy game: one persistent world that every player shares, at `https://nations.<domain>`.
+Source and image: the private repo `DevArtech/nations`, whose own GitHub Actions build the private package
+`ghcr.io/devartech/nations`. The game's own docs: `docs/nations.md` and `docs/notes/releases.md` in that repo.
+
+| What | Where |
+|---|---|
+| Server, wall | `k8s/apps/nations/` (HelmRelease, NetworkPolicy) |
+| Invite code | `k8s/secrets/nations/nations.yaml` (ExternalSecret → Secret `nations/nations`) |
+| Route, DNS, tunnel | `/apps.yaml` entry `nations` → `make render` (Traefik) + `make cf-plan cf-apply` (Cloudflare) |
+| Data | `/data` on PVC `nations` (nfs-artnas, Retain; NAS `<k8s share>/nations/nations`): `world.json`, `accounts.json`, `releases/` |
+| Backup | VolSync/restic → B2 nightly 11:14 UTC (`backups.yml`, [backups](backups.md)); a copy on the operator's PC before every release |
+
+It ran on the operator's PC until 2026-12-30; the world and accounts were moved here unchanged.
+
+## Who can get in
+
+It is **public**, with no Cloudflare Access. Without an account one sees the sign-in page, the static page files and the
+world's name. A **new account needs the invite code**; an existing one signs in with its username and password.
+
+- Limits per client address (Cloudflare's `CF-Connecting-IP`; an IPv6 /64 counts as one): 600 requests a minute, 20 sign-ins in 15
+  minutes, 10 tries at a new account an hour. 5 wrong passwords shut a username for that address for 15 minutes.
+- Request bodies: 4 KB without an account, 2 MB with one. Passwords: scrypt (N=2^15). Sessions: `HttpOnly`, `Secure`,
+  `SameSite=Strict`, 30 days, stored hashed.
+- The in-game developer tools (jump, clock) are shown only to the usernames in `NATIONS_DEVELOPERS`; they change nothing on the server.
+- One non-root pod (uid 1000), read-only root filesystem, no capabilities, no service-account token; only Traefik may
+  connect to it, and it may connect to nothing but DNS.
+
+## Invite a friend
+
+1. Infisical → the **k8s** project → production → `/k8s/nations` → `INVITE_CODE`.
+2. Send the friend `https://nations.<domain>` and the code: **New here? Make an account**.
+
+**Change the code** (existing accounts keep working): edit the value in Infisical (8 characters or more), then
+
+```sh
+kubectl -n nations annotate externalsecret nations force-sync=$(date +%s) --overwrite
+kubectl -n nations rollout restart deploy/nations   # half a minute away; open pages wait and carry on
+```
+
+**A forgotten password** (types it hidden, signs that account out everywhere):
+`kubectl -n nations exec -it deploy/nations -- node --experimental-strip-types scripts/reset-password.ts <username>`
+
+## Release
+
+From the game's repository, on the operator's PC: `node scripts/release.mjs` (landing a branch ends with it). It runs every
+test, tries the build on a copy of the live world, has GitHub build the image, copies the world to
+`~/.local/share/nations-backups`, commits the `tag:` line of `k8s/apps/nations/helmrelease.yaml` here, asks Flux to hurry, and checks
+the build at `https://nations.<domain>/api/world`. If that does not answer, it puts the old line back. `--back` returns to the
+release before. A release takes the game away for about half a minute; open pages reload by themselves.
+
+By hand it is the same line: `<commit>@sha256:<digest>` from the image workflow's job summary.
+
+## Restore
+
+The server refuses to start without `world.json`, and the world must be of the seed and size in the HelmRelease.
+
+- **From a copy on the PC** (`lab-*.tar`) or any tar of `world.json` and `accounts.json`, in the game's repository:
+  `node scripts/lab.mjs restore FILE.tar`. It suspends the HelmRelease, stops the server, puts the files in with a temporary pod
+  (what was there goes to `/data/replaced-<time>/`), starts the server, checks it and resumes the HelmRelease.
+- **From B2:** stop the server (`flux suspend helmrelease nations -n nations && kubectl -n nations scale deploy/nations --replicas=0`),
+  [restic restore of a PVC](backups.md#restore-runbook-restic-restore-of-a-pvc) (namespace and PVC `nations`, repository Secret
+  `nations-restic`, uid/gid 1000), then `flux resume helmrelease nations -n nations` and `kubectl -n nations scale deploy/nations --replicas=1`.
+- **To the world of an earlier release:** the folders in `/data/releases/` are named by time and by the build that left them.
+
+Never run a second server on these files or raise `replicas`: each server writes the whole world, over the other's.
+
+## Undo
+
+- **Bad release:** `node scripts/release.mjs --back` in the game's repository, or `git revert` the pin commit here and push.
+- **Take it offline, keep everything:** `flux suspend helmrelease nations -n nations && kubectl -n nations scale deploy/nations --replicas=0`;
+  back with `flux resume helmrelease nations -n nations && kubectl -n nations scale deploy/nations --replicas=1`.
+- **Remove entirely:** copy the world first (`node scripts/lab.mjs backup`), revert the commit that added it and push; Flux prunes the app,
+  route, Secret and namespace. The PVC is `Retain`: the NAS folder and the B2 repository stay. Then `make cf-plan cf-apply`
+  removes the tunnel rule; the DNS record has `prevent_destroy` (see `tofu/cloudflare/main.tf`).

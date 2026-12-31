@@ -157,6 +157,7 @@ doesn't; resolved alerts send a short note). HQ is on the tailnet only, so:
 | Paperless export (`document_exporter` mirror) | `/volume1/Artzima/backups/paperless` | restic: `paperless/paperless-export` | 03:00 UTC (export runs 02:30 local) | same |
 | Grafana | (NFS PVC) | restic: `monitoring/kube-prometheus-stack-grafana` | 01:28 UTC | same |
 | arr configs (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, Seerr's `settings.json`, SABnzbd) | (NFS PVCs; the arrs also write their own zip backups to `/config/Backups`) | restic: `media/<app>` | 04:00-04:49 UTC | same |
+| Nations (`world.json`, `accounts.json`, `releases/`) | (NFS PVC; the last 10 worlds as of each release in `releases/`); a copy on the operator's PC before every release | restic: `nations/nations` | 11:14 UTC | same |
 | Proxmox guests (vzdump) | PBS datastore `artzima` (ZimaBoard) | bucket **pbs**: S3 datastore `b2` | sync 04:30 (PBS local time) | PBS prune: 7 daily, 4 weekly, 6 monthly; GC Sat 06:00 |
 | **Media library** (`/volume1/Artzima/data/media`: rips, downloads) | the NAS | bucket **nas**: restic by **Backrest on the NAS** (plans `media-daily`, `media-weekly-full`) | 01:00 daily, Sun 03:00 `--force` (NAS local time) | 7 daily, 4 weekly, 12 monthly; monthly `check --read-data-subset=5%` |
 | **Personal files** (the NAS's other shares, outside the lab; read-only) | the NAS | bucket **nas**: Backrest plan `personal-daily` | 00:30 daily | same |

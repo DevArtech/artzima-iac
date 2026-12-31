@@ -1211,3 +1211,17 @@ uploading each new archive to B2. [Minecraft operations and recovery](minecraft.
 - **Not a Jellyfin ignore rule:** the library options of 12.4 have no ignore pattern, and with the files out
   of Jellyfin's reach none is needed.
 - **Undo:** `git revert` of this commit. [keyframe-compat](keyframe-compat.md).
+
+## Nations: public, invite code, released by its own script (2026-12-30)
+
+- **Decision (operator):** the browser game moves from the workstation to the lab at `nations.<domain>`, with **no
+  Cloudflare Access**, since friends join from outside. Its own accounts are the gate; a new account needs an
+  invite code from Infisical. The app limits logins, sign-ups and all requests per client address
+  (`CF-Connecting-IP`, trusted because only Traefik reaches the pod).
+- **State:** two JSON files on an `nfs-artnas` PVC, each replaced whole; one replica, `Recreate`. Not a database: the
+  server keeps the world in memory and is its only writer.
+- **No start on an empty volume:** a lost or unmounted volume must not quietly become a new world that is then backed up.
+- **Releases:** other apps' pins are changed by hand; this one changes several times a day, so the game's release script
+  commits the one `tag:` line here, after its tests and a copy of the world, checks the public address and puts
+  the old pin back if the new one does not answer. Git stays the only source of what runs.
+- **Undo:** [nations](nations.md#undo).

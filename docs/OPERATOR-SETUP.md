@@ -403,6 +403,10 @@ every machine keeps its last octet ([addresses](addresses.md)). Details and the 
   one tunnel rule, one DNS record). Then sign in at `https://gameroom.<domain>`, **Front desk** → turn on
   **Gameroom open** and **Enrollment open** ([gameroom](gameroom.md#first-start-open-the-gameroom)). It is public
   with no Cloudflare Access: the app's sign-in is the gate.
+- [ ] **Nations (since 2026-12-30):** play at `https://nations.<domain>` with the account you have. A friend who
+  makes an account needs the invite code: Infisical, *k8s* project, production, `/k8s/nations/INVITE_CODE`
+  (made by `make gen-secrets`). On a fresh lab, restore the world before the first start
+  ([nations](nations.md#restore)). It is public with no Cloudflare Access: its own accounts are the gate.
 - [ ] **Budgeteer (since 2026-12-01):** your login is `/operator/BUDGETEER_ADMIN_NAME` / `_PASSWORD` (+
   `BUDGETEER_HOUSEHOLD_NAME`); the app pre-creates you as admin from a copy of the names and a hash, so there is
   no setup page. Sign in at `https://budgeteer.<domain>` (or `http://budgeteer` on the tailnet), add Amelie in

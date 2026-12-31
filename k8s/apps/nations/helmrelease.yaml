@@ -1,0 +1,138 @@
+---
+# Nations: the operator's browser strategy game, one persistent world shared by every player (private
+# repo DevArtech/nations, private image ghcr.io/devartech/nations built by that repo's own Actions).
+# PUBLIC at https://nations.<domain> (/apps.yaml): Cloudflare -> tunnel -> Traefik, NO Cloudflare Access
+# (friends play from outside): the app's own accounts are the gate, and a NEW account needs the invite
+# code (Infisical /k8s/nations/INVITE_CODE). Guide: docs/nations.md.
+#
+# State: /data on an nfs-artnas PVC (Retain): world.json + accounts.json (scrypt hashes), each only ever
+# replaced whole (temporary file, fsync, rename), so the nightly VolSync copy (backups.yml) is always
+# readable. ONE server only: it holds the world in memory and writes all of it; a second one would
+# overwrite the first one's. It refuses to start without a world file (an empty volume after a disaster
+# must be restored, never played on) and without an invite code.
+# Hardening: uid/gid 1000 (the image's `node` user), no capabilities, read-only root filesystem, no
+# service-account token, egress wall + ingress only from Traefik (networkpolicy.yaml).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: nations
+  namespace: nations
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: app-template
+      version: "5.3.0"
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    defaultPodOptions:
+      imagePullSecrets:
+        - name: ghcr-pull # private ghcr.io/devartech/nations (k8s/secrets/ghcr-pull.yaml)
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30 # it saves the world and tells open pages to wait
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # the image's `node` user
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      nations:
+        replicas: 0 # one world, one writer: NEVER more than one
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/devartech/nations
+              # <game commit>@sha256:<digest>. Changed by the game's own release script
+              # (scripts/release.mjs there: tests, backup of the world, this line, check, roll back),
+              # which looks for exactly this `tag:` line. By hand: docs/nations.md "Release".
+              tag: 28b8d0f5ee959ccc9cc535c3e6a5e40b371e7cda@sha256:58ef3f7d6517a85977a83e70455df0be2f74b46a718dc3f796502a8ce03258ed
+            env:
+              TZ: ${timezone}
+              NATIONS_SEED: Adam # which world; the file on the volume must be of the same one
+              NATIONS_SIZE: standard
+              # Behind cloudflared -> Traefik: the client address is CF-Connecting-IP (rate limits),
+              # cookies are Secure, an invite code and an existing world are required.
+              NATIONS_PROXIED: "1"
+              NATIONS_DEVELOPERS: devartech # gets the in-game developer tools (view only)
+              NATIONS_INVITE:
+                valueFrom:
+                  secretKeyRef:
+                    name: nations
+                    key: INVITE_CODE
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz # no sign-in, no data: 503 once the world has not advanced for a minute
+                    port: 8797
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 4
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz # no sign-in, no data: 503 once the world has not advanced for a minute
+                    port: 8797
+                  periodSeconds: 5
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthz # no sign-in, no data: 503 once the world has not advanced for a minute
+                    port: 8797
+                  periodSeconds: 2
+                  timeoutSeconds: 3
+                  failureThreshold: 90 # 3 min: it shapes the whole globe first (seconds, usually)
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true # only /data and /tmp are writable
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 1536Mi # 130 MB at rest, 400 MB as it starts, + password hashing (8 x 32 MB) and route searches
+    service:
+      app:
+        controller: nations
+        forceRename: nations # = the /apps.yaml entry's service
+        ports:
+          http:
+            port: 8797
+    persistence:
+      data: # /data (PVC `nations`; NAS <k8s share>/nations/nations), VolSync -> B2 nightly
+        type: persistentVolumeClaim
+        storageClass: nfs-artnas # Retain: deleting the PVC never deletes the NAS folder
+        accessMode: ReadWriteOnce
+        size: 2Gi
+        globalMounts:
+          - path: /data
+      tmp:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 64Mi
+        globalMounts:
+          - path: /tmp

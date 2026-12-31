@@ -89,6 +89,8 @@ backup_volumes:
   # Budgeteer (REAL FINANCIAL DATA): budgeteer.db + snapshots/ (the app's own consistent daily copy,
   # made after local midnight, so the 11 UTC run always holds one). The sealing key is in Infisical.
   - { namespace: budgeteer, pvc: budgeteer, uid: 1000, gid: 1000, hour: 11 }
+  # Nations: world.json + accounts.json, each only ever replaced whole, so a live copy is always readable.
+  - { namespace: nations, pvc: nations, uid: 1000, gid: 1000, hour: 11 }
 
 # The NAS media library (/volume1/Artzima/data/media) and the operator's PERSONAL
 # shares (outside the lab, never written by this repo) go to B2 one of three ways:

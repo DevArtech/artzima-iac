@@ -88,6 +88,13 @@ apps:
     # host (audit B-E2, F19 alternative without a WAF token). http://budgeteer on the tailnet goes
     # straight to the Service (Tailscale proxy), not through Traefik, so it keeps the API.
     deny_paths: [/api/v1]
+  # Nations (docs/nations.md): the operator's browser strategy game, one world shared by all players.
+  # NO Cloudflare Access on purpose (friends join from outside): the app's own accounts are the gate, a
+  # new account needs the invite code (Infisical /k8s/nations/INVITE_CODE). One replica, always.
+  - name: nations
+    namespace: nations
+    service: nations
+    port: 8797
   # --- outside Kubernetes (Service + EndpointSlice in k8s/apps/external) ---
   # Jellyfin's wizard API is /Startup/* (the web wizard is a #/ route, never sent to the
   # server). `make jellyfin` runs it on the LXC against localhost.

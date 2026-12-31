@@ -111,6 +111,7 @@ Each key's `by:` (operator / generated / automation) and `generate:` recipe is i
 /k8s/vaultwarden      |  Vaultwarden admin token hash, backup passphrase, optional SMTP
 /k8s/paperless        |  Paperless-ngx secret key + initial admin
 /k8s/gameroom         |  the Gameroom owner: username copy + scrypt hash (never the password)
+/k8s/nations          |  Nations: the invite code for new accounts
 /k8s/budgeteer        |  Budgeteer: BUDGETEER_SECRET + the pre-seeded admin (name copies, password hash)
 /k8s/adguard          |  AdGuard Home admin login (hash only)
 /k8s/backup          |   off-site backups: B2 backup + maintenance keys (tofu/backblaze), restic password
@@ -189,6 +190,7 @@ creates it (recipe from the manifest). Otherwise the named `make` step writes it
 | `/operator/BUDGETEER_ADMIN_NAME`, `BUDGETEER_ADMIN_PASSWORD`, `BUDGETEER_HOUSEHOLD_NAME` | Budgeteer's pre-seeded admin, **yours** (password manager) | you | nothing (the copies below are) |
 | `/k8s/budgeteer/ADMIN_NAME`, `HOUSEHOLD_NAME`, `ADMIN_PASSWORD_HASH` | `copy-of:` the two names; `budgeteer-scrypt-of:` the password (`scrypt$16384$<salt>$<key>`, the app's own format), made **once**; used only when the app starts on an empty database ([budgeteer](budgeteer.md#the-admin-is-pre-created-no-first-visitor-becomes-admin)) | gen | ESO → `budgeteer/budgeteer` |
 | `/k8s/budgeteer/BUDGETEER_SECRET` | base64:48, made **once**: seals the SimpleFIN access, Paperless token and IMAP password Budgeteer stores. Not on the PVC; losing it means reconnecting those three sources, never losing budget data ([budgeteer](budgeteer.md#backup-and-restore)) | gen | ESO → `budgeteer/budgeteer` |
+| `/k8s/nations/INVITE_CODE` | hex:8: what a new Nations account must know. **You read it here** and give it to friends ([nations](nations.md#invite-a-friend)) | gen | ESO → `nations/nations` |
 | `/k8s/paperless/SECRET_KEY`, `ADMIN_USER`, `ADMIN_PASSWORD` | base64:48, `admin`, base64:24 (first start only) | gen | ESO → `paperless/paperless` |
 | `/k8s/adguard/USER`, `PASSWORD_BCRYPT_B64` | `admin`; base64(bcrypt) of `/operator/ADGUARD_PASSWORD` | gen | ESO → `adguard/adguard` (init container only) |
 | `/k8s/backup/RESTIC_PASSWORD` | base64:48: every VolSync repo. **Keep a copy outside the lab** | gen | `<pvc>-restic` Secrets, `restic-maint` |

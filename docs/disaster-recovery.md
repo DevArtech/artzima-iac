@@ -524,7 +524,7 @@ delete it in the B2 web UI after 60 days (Object Lock keeps it 30 days anyway).
 
 1. Stop the apps that write to them:
    ```bash
-   for ns in vaultwarden paperless media; do
+   for ns in vaultwarden paperless media gameroom budgeteer nations; do
      flux -n $ns suspend helmrelease --all
      kubectl -n $ns scale deploy --all --replicas 0      # CNPG pods are not Deployments: databases keep running
    done
@@ -545,11 +545,14 @@ delete it in the B2 web UI after 60 days (Object Lock keeps it 30 days anyway).
 3. Clean up and start the apps:
    ```bash
    kubectl delete -f /tmp/dr-restore.yaml && rm /tmp/dr-restore.yaml
-   for ns in vaultwarden paperless media; do
+   for ns in vaultwarden paperless media gameroom budgeteer nations; do
      flux -n $ns resume helmrelease --all; kubectl -n $ns scale deploy --all --replicas 1
    done
    flux -n monitoring resume helmrelease kube-prometheus-stack
    ```
+   Nations does not start on an empty volume (its pod says `There is no world`), so until this restore is done its pod
+   crash-loops on purpose. If B2's copy is older than one on the operator's PC (`~/.local/share/nations-backups/lab-*.tar`,
+   made before every release), use that one instead ([nations](nations.md#restore)).
 
 ### E3. PBS (only if needed)
 
@@ -593,7 +596,7 @@ make verify
 - [ ] **Apps:** a Vaultwarden item with an attachment opens and existing clients sync; Paperless
       search works; Grafana dashboards present; the arrs keep their settings
       and history; the wiring Job is green (Seerr: `curl -s https://seerr.<domain>/api/v1/settings/public` shows
-      `"initialized":true`); Jellyfin libraries scanned.
+      `"initialized":true`); Jellyfin libraries scanned; `https://nations.<domain>` shows your nation after signing in.
 - [ ] **Public routes:** `https://<app>.<domain>` loads for every `/apps.yaml` entry; `https://vault.<domain>/admin` → 403.
 - [ ] **Tailnet:** `http://paperless`, `http://vault-admin/admin`, the Backrest UI reachable; subnet routes approved.
 - [ ] **NAS alerts reach HQ:** `monitoring/nas-alert-relay` Running (Flux brings it back; the NAS posts to it

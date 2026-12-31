@@ -122,6 +122,12 @@
       "automerge": false
     },
     {
+      "description": "Nations (private GHCR package built by DevArtech/nations; tag <commit sha>@sha256:<digest>). Its own release script changes the pin after testing, a backup of the world and a live check (docs/nations.md): never automerge. Placed last so it beats the patch/digest rule.",
+      "matchPackageNames": ["ghcr.io/devartech/nations"],
+      "groupName": "nations",
+      "automerge": false
+    },
+    {
       "description": "Budgeteer (private GHCR package built by DevArtech/budgeteer on every main push; tag <commit sha>@sha256:<digest>). Renovate cannot read it today (no GHCR token for the hosted app), so bumps are by hand (docs/budgeteer.md 'Update'). It holds real financial data and runs migrations at start: never automerge. Placed last so it beats the patch/digest rule.",
       "matchPackageNames": ["ghcr.io/devartech/budgeteer"],
       "groupName": "budgeteer",
