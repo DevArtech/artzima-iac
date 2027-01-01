@@ -59,7 +59,7 @@ spec:
               # <game commit>@sha256:<digest>. Changed by the game's own release script
               # (scripts/release.mjs there: tests, backup of the world, this line, check, roll back),
               # which looks for exactly this `tag:` line. By hand: docs/nations.md "Release".
-              tag: b0164cf492624f89f99865ea328ea7eac8d2b4bb@sha256:ec058e108adacd023e4fa266c45a5e092096638d399df1637ce0eaa03c22967c
+              tag: 1ecd7cfa3374d963ee03cdb8868d5147eb9f06a7@sha256:0bd09bd2c77d31b83a19003ba5cfb1146aa2880d74a7aa46aa4b2e6d49e606e0
             env:
               TZ: ${timezone}
               NATIONS_PORT: "8797" # explicit: a Service named "nations" would inject its own NATIONS_PORT
