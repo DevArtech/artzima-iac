@@ -68,7 +68,6 @@ spec:
               # Behind cloudflared -> Traefik: the client address is CF-Connecting-IP (rate limits),
               # cookies are Secure, an existing world is required, and so is an invite code if sign-up is open.
               NATIONS_PROXIED: "1"
-              NATIONS_DEVELOPERS: devartech # gets the in-game developer tools (view only)
               # New accounts: "closed" (the server refuses all, the page offers none) or "open" (with the invite
               # code). Only the operator says when: docs/nations.md "Open or close new accounts".
               NATIONS_SIGNUP: closed

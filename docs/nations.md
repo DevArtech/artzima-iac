@@ -24,7 +24,6 @@ world's name. **New accounts are closed** (operator,
   minutes, 10 tries at a new account and 20 looks at an invite an hour. 5 wrong passwords shut a username for that address for 15 minutes.
 - Request bodies: 4 KB without an account, 2 MB with one. Passwords: scrypt (N=2^15). Sessions: `HttpOnly`, `Secure`,
   `SameSite=Strict`, 30 days, stored hashed.
-- The in-game developer tools (jump, clock) are shown only to the usernames in `NATIONS_DEVELOPERS`; they change nothing on the server.
 - One non-root pod (uid 1000), read-only root filesystem, no capabilities, no service-account token; only Traefik may
   connect to it, and it may connect to nothing but DNS.
 
