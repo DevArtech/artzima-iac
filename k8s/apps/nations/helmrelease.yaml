@@ -5,7 +5,8 @@
 # (friends play from outside): the app's own accounts are the gate, and NEW ACCOUNTS ARE CLOSED
 # (NATIONS_SIGNUP below; when open they need the invite code, Infisical /k8s/nations/INVITE_CODE). Guide: docs/nations.md.
 #
-# State: /data on an nfs-artnas PVC (Retain): world.json + accounts.json (scrypt hashes), each only ever
+# State: /data on an nfs-artnas PVC (Retain): world.json + accounts.json (scrypt hashes) + push-keys.json and
+# push.json (notifications), each only ever
 # replaced whole (temporary file, fsync, rename), so the nightly VolSync copy (backups.yml) is always
 # readable. ONE server only: it holds the world in memory and writes all of it; a second one would
 # overwrite the first one's. It refuses to start without a world file (an empty volume after a disaster
@@ -74,6 +75,8 @@ spec:
               # Who may invite new players from inside the game, even while sign-up is closed: player ids (no
               # secret: every player's page is told them), commas between. Empty: nobody. docs/nations.md "Invite a friend".
               NATIONS_INVITERS: "3c243308292d2650"
+              # Notifications on players' devices (docs/nations.md "Notifications"). Only this server may send them.
+              NATIONS_PUSH: "1"
               NATIONS_INVITE:
                 valueFrom:
                   secretKeyRef:

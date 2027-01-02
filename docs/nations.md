@@ -9,7 +9,7 @@ Source and image: the private repo `DevArtech/nations`, whose own GitHub Actions
 | Server, wall | `k8s/apps/nations/` (HelmRelease, NetworkPolicy) |
 | Invite code | `k8s/secrets/nations/nations.yaml` (ExternalSecret → Secret `nations/nations`) |
 | Route, DNS, tunnel | `/apps.yaml` entry `nations` → `make render` (Traefik) + `make cf-plan cf-apply` (Cloudflare) |
-| Data | `/data` on PVC `nations` (nfs-artnas, Retain; NAS `<k8s share>/nations/nations`): `world.json`, `accounts.json`, `releases/` |
+| Data | `/data` on PVC `nations` (nfs-artnas, Retain; NAS `<k8s share>/nations/nations`): `world.json`, `accounts.json`, `push-keys.json`, `push.json`, `releases/` |
 | Backup | VolSync/restic → B2 nightly 11:14 UTC (`backups.yml`, [backups](backups.md)); a copy on the operator's PC before every release |
 
 It ran on the operator's PC until 2026-12-30; the world and accounts were moved here unchanged.
@@ -25,7 +25,7 @@ world's name. **New accounts are closed** (operator,
 - Request bodies: 4 KB without an account, 2 MB with one. Passwords: scrypt (N=2^15). Sessions: `HttpOnly`, `Secure`,
   `SameSite=Strict`, 30 days, stored hashed.
 - One non-root pod (uid 1000), read-only root filesystem, no capabilities, no service-account token; only Traefik may
-  connect to it, and it may connect to nothing but DNS.
+  connect to it, and it may connect only to DNS and to public IPv4 addresses on 443 (for notifications).
 
 ## Open or close new accounts
 
@@ -56,6 +56,17 @@ kubectl -n nations rollout restart deploy/nations   # half a minute away; open p
 
 **A forgotten password** (types it hidden, signs that account out everywhere):
 `kubectl -n nations exec -it deploy/nations -- node --experimental-strip-types scripts/reset-password.ts <username>`
+
+## Notifications
+
+Players turn them on for each phone or computer in the game (**Menu** → **Notifications**). The server sends them itself by Web Push to the
+browser makers' push services (Google, Mozilla, Apple, Microsoft), sealed so that those cannot read them. `NATIONS_PUSH: "1"` in the
+HelmRelease turns this on; take it out to send none. The wall lets the pod out on 443 for it (`networkpolicy.yaml`).
+
+- `/data/push-keys.json`: the server's key pair, made at the first start and never again; nightly backed up with `/data`. It is a secret:
+  never in git or logs. If it is lost, a new one is made, and each device is signed up again when its player next opens the game.
+- `/data/push.json`: which devices, and what each player wants to be told of. A device goes when its player signs out or its push service says it is gone.
+- Nothing arrives? `kubectl -n nations logs deploy/nations | grep -i notif`: "notifications on" at the start, and "not taken by … no answer" if the wall is in the way.
 
 ## Release
 

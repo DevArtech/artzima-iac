@@ -1,7 +1,9 @@
 ---
 # Egress wall + ingress door for the public game server (enforced by kube-network-policies,
-# docs/tripwire.md "The egress wall"). The server never calls out: DNS stays allowed only so that a
-# stray lookup fails fast. In: only Traefik (which only cloudflared reaches), so the client address
+# docs/tripwire.md "The egress wall"). Out: DNS, and PUBLIC IPv4 on TCP 443 for players' notifications
+# (Web Push: fcm.googleapis.com and the like, whose addresses change; NetworkPolicy cannot match host
+# names). The server itself sends only to the browsers' push services (src/server/webPush.ts there),
+# and never to the LAN, NAS, nodes, other pods, the Kubernetes API or the tailnet. In: only Traefik (which only cloudflared reaches), so the client address
 # in CF-Connecting-IP can be trusted; kubelet probes are node traffic and bypass the policy.
 # Selects ONLY the app pod: the VolSync restic mover in this namespace must still reach B2.
 apiVersion: networking.k8s.io/v1
@@ -25,3 +27,57 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
           podSelector: { matchLabels: { k8s-app: kube-dns } }
       ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    # Public IPv4 only: the same list as Budgeteer's wall (k8s/apps/budgeteer/test_wall.py checks that).
+    - to:
+        - ipBlock: { cidr: 1.0.0.0/8 }
+        - ipBlock: { cidr: 2.0.0.0/7 }
+        - ipBlock: { cidr: 4.0.0.0/6 }
+        - ipBlock: { cidr: 8.0.0.0/7 }
+        - ipBlock: { cidr: 11.0.0.0/8 }
+        - ipBlock: { cidr: 12.0.0.0/6 }
+        - ipBlock: { cidr: 16.0.0.0/4 }
+        - ipBlock: { cidr: 32.0.0.0/3 }
+        - ipBlock: { cidr: 64.0.0.0/3 }
+        - ipBlock: { cidr: 96.0.0.0/6 }
+        - ipBlock: { cidr: 100.0.0.0/10 }
+        - ipBlock: { cidr: 100.128.0.0/9 }
+        - ipBlock: { cidr: 101.0.0.0/8 }
+        - ipBlock: { cidr: 102.0.0.0/7 }
+        - ipBlock: { cidr: 104.0.0.0/5 }
+        - ipBlock: { cidr: 112.0.0.0/5 }
+        - ipBlock: { cidr: 120.0.0.0/6 }
+        - ipBlock: { cidr: 124.0.0.0/7 }
+        - ipBlock: { cidr: 126.0.0.0/8 }
+        - ipBlock: { cidr: 128.0.0.0/3 }
+        - ipBlock: { cidr: 160.0.0.0/5 }
+        - ipBlock: { cidr: 168.0.0.0/8 }
+        - ipBlock: { cidr: 169.0.0.0/9 }
+        - ipBlock: { cidr: 169.128.0.0/10 }
+        - ipBlock: { cidr: 169.192.0.0/11 }
+        - ipBlock: { cidr: 169.224.0.0/12 }
+        - ipBlock: { cidr: 169.240.0.0/13 }
+        - ipBlock: { cidr: 169.248.0.0/14 }
+        - ipBlock: { cidr: 169.252.0.0/15 }
+        - ipBlock: { cidr: 169.255.0.0/16 }
+        - ipBlock: { cidr: 170.0.0.0/7 }
+        - ipBlock: { cidr: 172.0.0.0/12 }
+        - ipBlock: { cidr: 172.32.0.0/11 }
+        - ipBlock: { cidr: 172.64.0.0/10 }
+        - ipBlock: { cidr: 172.128.0.0/9 }
+        - ipBlock: { cidr: 173.0.0.0/8 }
+        - ipBlock: { cidr: 174.0.0.0/7 }
+        - ipBlock: { cidr: 176.0.0.0/4 }
+        - ipBlock: { cidr: 192.0.0.0/9 }
+        - ipBlock: { cidr: 192.128.0.0/11 }
+        - ipBlock: { cidr: 192.160.0.0/13 }
+        - ipBlock: { cidr: 192.169.0.0/16 }
+        - ipBlock: { cidr: 192.170.0.0/15 }
+        - ipBlock: { cidr: 192.172.0.0/14 }
+        - ipBlock: { cidr: 192.176.0.0/12 }
+        - ipBlock: { cidr: 192.192.0.0/10 }
+        - ipBlock: { cidr: 193.0.0.0/8 }
+        - ipBlock: { cidr: 194.0.0.0/7 }
+        - ipBlock: { cidr: 196.0.0.0/6 }
+        - ipBlock: { cidr: 200.0.0.0/5 }
+        - ipBlock: { cidr: 208.0.0.0/4 }
+      ports: [{ port: 443, protocol: TCP }]

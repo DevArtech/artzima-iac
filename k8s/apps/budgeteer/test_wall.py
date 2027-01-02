@@ -34,7 +34,8 @@ class EgressWall(unittest.TestCase):
         mine = sorted(re.findall(r"cidr: ([0-9./]+) ", self.internet))
         k8s = HERE.parent.parent
         copies = [k8s / p for p in ("apps/backups/networkpolicy.yaml", "apps/monitoring/networkpolicy.yaml",
-                                     "apps/paperless/networkpolicy.yaml", "apps/vaultwarden/networkpolicy.yaml")]
+                                     "apps/paperless/networkpolicy.yaml", "apps/vaultwarden/networkpolicy.yaml",
+                                     "apps/nations/networkpolicy.yaml")]
         for f in [c for c in copies if c.exists()]:
             for doc in f.read_text().split("\n---\n"):  # one NetworkPolicy per document
                 theirs = sorted(re.findall(r"- ipBlock: \{ cidr: ([0-9./]+) \}", doc))
